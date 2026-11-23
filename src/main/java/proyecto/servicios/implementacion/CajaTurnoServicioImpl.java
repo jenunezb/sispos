@@ -186,7 +186,8 @@ public class CajaTurnoServicioImpl implements CajaTurnoServicio {
                 ventaRepository.totalVentasEfectivoPorSedeEntreFechas(caja.getSede().getId(), caja.getFechaApertura(), fechaHasta)
         );
         double gastosEfectivo = defaultDouble(
-                gastoDiarioRepository.totalGastosPorSedeYModoPago(caja.getSede().getId(), ModoPago.EFECTIVO, caja.getFechaApertura(), fechaHasta)
+                gastoDiarioRepository.totalGastosPorTurno(
+                        caja, caja.getSede().getId(), ModoPago.EFECTIVO, caja.getFechaApertura(), fechaHasta)
         );
         double efectivoEsperado = defaultDouble(caja.getBaseInicial()) + ventasEfectivo - gastosEfectivo;
         double efectivoContado = caja.getEfectivoContado() != null ? caja.getEfectivoContado() : 0.0;

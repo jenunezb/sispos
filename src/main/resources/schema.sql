@@ -691,3 +691,8 @@ CREATE TABLE IF NOT EXISTS pago_compra (
     registrado_por_id BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_pago_compra_compra_fecha ON pago_compra(compra_id,fecha,id);
+
+ALTER TABLE gasto_diario ADD COLUMN IF NOT EXISTS pago_compra_id BIGINT REFERENCES pago_compra(id);
+ALTER TABLE gasto_diario ADD COLUMN IF NOT EXISTS caja_turno_id BIGINT REFERENCES caja_turno(id);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_gasto_diario_pago_compra ON gasto_diario(pago_compra_id);
+CREATE INDEX IF NOT EXISTS idx_gasto_diario_caja_turno ON gasto_diario(caja_turno_id);

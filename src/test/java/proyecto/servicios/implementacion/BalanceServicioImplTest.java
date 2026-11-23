@@ -67,6 +67,7 @@ class BalanceServicioImplTest {
         when(ventaRepository.totalVentasTransferenciaPorSedeEntreFechas(1L, desde, hasta)).thenReturn(20000.0);
         when(suscripcionFeatureService.tieneGastosHabilitados(1L)).thenReturn(true);
         when(gastoDiarioRepository.totalGastosPorSede(1L, desde, hasta)).thenReturn(5000.0);
+        when(gastoDiarioRepository.totalGastosOperativosPorSede(1L, desde, hasta)).thenReturn(5000.0);
         when(gastoDiarioRepository.totalGastosPorSedeYModoPago(1L, proyecto.entidades.ModoPago.EFECTIVO, desde, hasta)).thenReturn(3500.0);
         when(gastoDiarioRepository.totalGastosPorSedeYModoPago(1L, proyecto.entidades.ModoPago.TRANSFERENCIA, desde, hasta)).thenReturn(1500.0);
 

@@ -91,6 +91,7 @@ public class BalanceController {
         double gastosEfectivo = balancesFiltrados.stream().mapToDouble(balance -> defaultDouble(balance.gastosEfectivo())).sum();
         double gastosTransferencia = balancesFiltrados.stream().mapToDouble(balance -> defaultDouble(balance.gastosTransferencia())).sum();
         double cajaEsperada = balancesFiltrados.stream().mapToDouble(balance -> defaultDouble(balance.cajaEsperada())).sum();
+        double utilidadNeta = balancesFiltrados.stream().mapToDouble(balance -> defaultDouble(balance.utilidadNeta())).sum();
 
         return new BalanceGeneralDTO(
                 totalVentas,
@@ -100,7 +101,7 @@ public class BalanceController {
                 gastosEfectivo,
                 gastosTransferencia,
                 cajaEsperada,
-                (totalVentas - costoProduccion) - totalGastos,
+                utilidadNeta,
                 valorInventario,
                 stockTotal,
                 cantidadVentas,

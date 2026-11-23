@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import proyecto.dto.*;
 import proyecto.entidades.*;
 import proyecto.repositorios.*;
+import proyecto.utils.FechaColombiaUtils;
 import proyecto.utils.JWTUtils;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -32,6 +33,9 @@ public class CompraService {
     private final AdministradorRepository administradores;
     private final EmpresaRepository empresas;
     private final JWTUtils jwt;
+    private final CajaTurnoRepository cajas;
+    private final GastoDiarioRepository gastos;
+    private final SuscripcionFeatureService suscripcionFeatureService;
 
     @Transactional
     public Map<String,Object> recibir(String authorization, CompraDTO dto) {
@@ -59,6 +63,8 @@ public class CompraService {
         if (condicion.equals("CREDITO") && inicial.compareTo(total) < 0 && dto.fechaVencimiento() == null)
             throw new IllegalArgumentException("Indique la fecha de vencimiento del saldo a crédito");
         String modoPago = modoPago(dto.modoPago(), inicial.signum() > 0);
+        SalidaCaja salida = resolverSalidaCaja(
+                sede.getId(), dto.desdeCaja(), modoPago, inicial, dto.montoDesdeCaja(), null);
 
         Compra c = new Compra(); c.setEmpresa(sede.getEmpresa()); c.setSede(sede); c.setProveedor(proveedor);
         c.setNumeroFactura(numero); c.setFechaFactura(dto.fechaFactura()); c.setFechaRecepcion(LocalDateTime.now(COLOMBIA));
@@ -112,8 +118,8 @@ public class CompraService {
             detalles.save(d);
         }
         if (inicial.signum() > 0) {
-            PagoCompra pago = new PagoCompra(); pago.setCompra(c); pago.setFecha(LocalDate.now(COLOMBIA)); pago.setMonto(inicial);
-            pago.setModoPago(modoPago); pago.setReferencia(dto.referenciaPago()); pago.setRegistradoPor(actor.rol); pago.setRegistradoPorId(actor.id); pagos.save(pago);
+            LocalDate fechaPago = salida != null ? salida.fecha().toLocalDate() : FechaColombiaUtils.hoy();
+            registrarPago(c, actor, fechaPago, inicial, modoPago, dto.referenciaPago(), salida);
         }
         return detalle(c);
     }
@@ -147,15 +153,78 @@ public class CompraService {
     public Map<String,Object> abonar(String authorization, Long compraId, PagoCompraDTO dto) {
         Identidad actor = identidad(authorization);
         if (!actor.rol.equals("administrador")) throw new IllegalArgumentException("Solo un administrador puede registrar abonos");
-        Compra c = compras.findById(compraId).orElseThrow(() -> new IllegalArgumentException("Compra no encontrada"));
+        Compra c = compras.bloquearPorId(compraId).orElseThrow(() -> new IllegalArgumentException("Compra no encontrada"));
         acceso.validarAccesoASede(administradores.findByCodigo(actor.id.intValue()).orElseThrow(), c.getSede().getId());
-        if (!Set.of("EFECTIVO", "TRANSFERENCIA", "MIXTO").contains(dto.modoPago().toUpperCase(Locale.ROOT))) throw new IllegalArgumentException("Medio de pago inválido");
+        String modo = modoPago(dto.modoPago(), true);
         BigDecimal saldo = c.getTotal().subtract(c.getTotalPagado());
         if (dto.monto().compareTo(BigDecimal.ZERO) <= 0 || dto.monto().compareTo(saldo) > 0) throw new IllegalArgumentException("El abono debe ser mayor que cero y no superar el saldo pendiente");
-        PagoCompra p = new PagoCompra(); p.setCompra(c); p.setFecha(dto.fecha()); p.setMonto(dto.monto().setScale(2, java.math.RoundingMode.HALF_UP));
-        p.setModoPago(dto.modoPago().toUpperCase(Locale.ROOT)); p.setReferencia(dto.referencia()); p.setRegistradoPor(actor.rol); p.setRegistradoPorId(actor.id); pagos.save(p);
-        c.setTotalPagado(c.getTotalPagado().add(p.getMonto())); if (c.getTotalPagado().compareTo(c.getTotal()) == 0) c.setEstado("PAGADA");
+        BigDecimal monto = dto.monto().setScale(2, java.math.RoundingMode.HALF_UP);
+        SalidaCaja salida = resolverSalidaCaja(
+                c.getSede().getId(), dto.desdeCaja(), modo, monto, dto.montoDesdeCaja(), dto.fecha());
+        registrarPago(c, actor, dto.fecha(), monto, modo, dto.referencia(), salida);
+        c.setTotalPagado(c.getTotalPagado().add(monto)); if (c.getTotalPagado().compareTo(c.getTotal()) == 0) c.setEstado("PAGADA");
         compras.save(c); return detalle(c);
+    }
+
+    private SalidaCaja resolverSalidaCaja(Long sedeId, Boolean desdeCaja, String modo,
+                                          BigDecimal pago, BigDecimal montoMixto, LocalDate fechaPago) {
+        if (!Boolean.TRUE.equals(desdeCaja)) {
+            if (montoMixto != null) {
+                throw new IllegalArgumentException("Indica si el efectivo del pago salió de caja");
+            }
+            return null;
+        }
+        if (pago.signum() <= 0 || (!"EFECTIVO".equals(modo) && !"MIXTO".equals(modo))) {
+            throw new IllegalArgumentException("Solo se puede usar caja para la parte en efectivo de un pago");
+        }
+
+        BigDecimal monto = pago;
+        if ("MIXTO".equals(modo)) {
+            if (montoMixto == null || montoMixto.signum() <= 0 || montoMixto.compareTo(pago) >= 0) {
+                throw new IllegalArgumentException("El efectivo de caja debe ser mayor a cero y menor que el total del pago mixto");
+            }
+            monto = montoMixto;
+        } else if (montoMixto != null && montoMixto.compareTo(pago) != 0) {
+            throw new IllegalArgumentException("En un pago en efectivo desde caja se descuenta el monto completo");
+        }
+
+        suscripcionFeatureService.validarCajaHabilitada(sedeId);
+        CajaTurno caja = cajas.findFirstBySedeIdAndEstadoOrderByFechaAperturaDescIdDesc(sedeId, EstadoCaja.ABIERTA)
+                .orElseThrow(() -> new IllegalArgumentException("Abre la caja de esta sede para registrar un pago desde caja"));
+        LocalDateTime fecha = FechaColombiaUtils.ahora();
+        if (fechaPago != null && !fechaPago.equals(fecha.toLocalDate())) {
+            throw new IllegalArgumentException("El abono desde caja debe registrarse con la fecha de hoy");
+        }
+        return new SalidaCaja(caja, monto, fecha);
+    }
+
+    private void registrarPago(Compra compra, Identidad actor, LocalDate fecha, BigDecimal monto,
+                               String modo, String referencia, SalidaCaja salida) {
+        PagoCompra pago = new PagoCompra();
+        pago.setCompra(compra);
+        pago.setFecha(fecha);
+        pago.setMonto(monto);
+        pago.setModoPago(modo);
+        pago.setReferencia(referencia);
+        pago.setRegistradoPor(actor.rol());
+        pago.setRegistradoPorId(actor.id());
+        PagoCompra guardado = pagos.save(pago);
+        if (salida == null) return;
+
+        GastoDiario gasto = new GastoDiario();
+        gasto.setSede(compra.getSede());
+        gasto.setCajaTurno(salida.caja());
+        gasto.setPagoCompra(guardado);
+        gasto.setDescripcion("Pago a proveedor · Factura " + compra.getNumeroFactura());
+        gasto.setValor(salida.monto().doubleValue());
+        gasto.setModoPago(ModoPago.EFECTIVO);
+        gasto.setFecha(salida.fecha());
+        if ("administrador".equals(actor.rol())) {
+            gasto.setAdministrador(administradores.findByCodigo(actor.id().intValue()).orElseThrow());
+        } else {
+            gasto.setVendedor(vendedores.findByCodigo(actor.id().intValue()).orElseThrow());
+        }
+        gastos.save(gasto);
     }
 
     @Transactional(readOnly=true)
@@ -200,4 +269,5 @@ public class CompraService {
         m.put("items",detalles.findByCompraId(c.getId()).stream().map(d->{Map<String,Object> x=new LinkedHashMap<>();x.put("tipo",d.getTipoItem());x.put("itemId",d.getTipoItem().equals("MATERIA_PRIMA")?d.getMateriaPrima().getCodigo():d.getProducto().getCodigo());x.put("nombre",d.getNombreItem());x.put("unidad",d.getUnidadBase());x.put("cantidad",d.getCantidad());x.put("costoUnitario",d.getCostoUnitario());x.put("subtotal",d.getSubtotal());x.put("presentacion",d.getPresentacion());x.put("contenidoPresentacion",d.getContenidoPresentacion());return x;}).toList());
         m.put("pagos",pagos.findByCompraIdOrderByFechaAscIdAsc(c.getId()).stream().map(p->Map.of("fecha",p.getFecha(),"monto",p.getMonto(),"modoPago",p.getModoPago(),"referencia",Objects.toString(p.getReferencia(),""))).toList()); return m; }
     private record Identidad(String rol, Long id) {}
+    private record SalidaCaja(CajaTurno caja, BigDecimal monto, LocalDateTime fecha) {}
 }

@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import proyecto.entidades.CajaTurno;
 import proyecto.entidades.GastoDiario;
 import proyecto.entidades.ModoPago;
 
@@ -61,6 +62,34 @@ public interface GastoDiarioRepository extends JpaRepository<GastoDiario, Long> 
     Double totalGastosPorSedeYModoPago(
             @Param("sedeId") Long sedeId,
             @Param("modoPago") ModoPago modoPago,
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta
+    );
+
+    @Query("""
+            SELECT COALESCE(SUM(g.valor), 0)
+            FROM GastoDiario g
+            WHERE g.sede.id = :sedeId
+              AND g.modoPago = :modoPago
+              AND (g.cajaTurno = :turno OR (g.cajaTurno IS NULL AND g.fecha BETWEEN :desde AND :hasta))
+            """)
+    Double totalGastosPorTurno(
+            @Param("turno") CajaTurno turno,
+            @Param("sedeId") Long sedeId,
+            @Param("modoPago") ModoPago modoPago,
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta
+    );
+
+    @Query("""
+            SELECT COALESCE(SUM(g.valor), 0)
+            FROM GastoDiario g
+            WHERE g.sede.id = :sedeId
+              AND g.pagoCompra IS NULL
+              AND g.fecha BETWEEN :desde AND :hasta
+            """)
+    Double totalGastosOperativosPorSede(
+            @Param("sedeId") Long sedeId,
             @Param("desde") LocalDateTime desde,
             @Param("hasta") LocalDateTime hasta
     );

@@ -44,4 +44,14 @@ public class GastoDiario {
     @ManyToOne
     @JoinColumn(name = "vendedor_id")
     private Vendedor vendedor;
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "pago_compra_id", unique = true)
+    @lombok.ToString.Exclude
+    private PagoCompra pagoCompra;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "caja_turno_id")
+    @lombok.ToString.Exclude
+    private CajaTurno cajaTurno;
 }

@@ -26,6 +26,9 @@ public interface CajaTurnoRepository extends JpaRepository<CajaTurno, Long> {
 
     Optional<CajaTurno> findFirstBySedeIdAndEstadoOrderByFechaAperturaDesc(Long sedeId, EstadoCaja estado);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    Optional<CajaTurno> findFirstBySedeIdAndEstadoOrderByFechaAperturaDescIdDesc(Long sedeId, EstadoCaja estado);
+
     @Query("""
             SELECT c
             FROM CajaTurno c

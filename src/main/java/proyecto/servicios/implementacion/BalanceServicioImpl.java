@@ -63,6 +63,9 @@ public class BalanceServicioImpl implements BalanceServicio {
             Double totalGastos = gastosHabilitados ? gastoDiarioRepository.totalGastosPorSede(sede.getId(), desde, hasta) : 0.0;
             Double gastosEfectivo = gastosHabilitados ? gastoDiarioRepository.totalGastosPorSedeYModoPago(sede.getId(), ModoPago.EFECTIVO, desde, hasta) : 0.0;
             Double gastosTransferencia = gastosHabilitados ? gastoDiarioRepository.totalGastosPorSedeYModoPago(sede.getId(), ModoPago.TRANSFERENCIA, desde, hasta) : 0.0;
+            double gastosOperativos = gastosHabilitados
+                    ? defaultDouble(gastoDiarioRepository.totalGastosOperativosPorSede(sede.getId(), desde, hasta))
+                    : 0.0;
 
             ventas = ventas != null ? ventas : 0.0;
             costo = costo != null ? costo : 0.0;
@@ -88,7 +91,7 @@ public class BalanceServicioImpl implements BalanceServicio {
                     gastosEfectivo,
                     gastosTransferencia,
                     ventasEfectivo - gastosEfectivo,
-                    utilidadBruta - totalGastos,
+                    utilidadBruta - gastosOperativos,
                     inventario,
                     stock,
                     cantVentas
@@ -121,6 +124,8 @@ public class BalanceServicioImpl implements BalanceServicio {
         long cantidadVentas = balances.stream().mapToLong(balance -> defaultLong(balance.cantidadVentas())).sum();
         double ventasEfectivo = balances.stream().mapToDouble(balance -> defaultDouble(balance.efectivo())).sum();
         double ventasTransferencia = balances.stream().mapToDouble(balance -> defaultDouble(balance.trasferencia())).sum();
+        double cajaEsperada = balances.stream().mapToDouble(balance -> defaultDouble(balance.cajaEsperada())).sum();
+        double utilidadNeta = balances.stream().mapToDouble(balance -> defaultDouble(balance.utilidadNeta())).sum();
 
         double utilidadBruta = totalVentas - costoProduccion;
 
@@ -131,8 +136,8 @@ public class BalanceServicioImpl implements BalanceServicio {
                 totalGastos,
                 gastosEfectivo,
                 gastosTransferencia,
-                ventasEfectivo - gastosEfectivo,
-                utilidadBruta - totalGastos,
+                cajaEsperada,
+                utilidadNeta,
                 valorInventario,
                 stockTotal,
                 cantidadVentas,
