@@ -5,9 +5,10 @@ import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import proyecto.dto.MovimientoInventarioDTO;
 import proyecto.dto.ProductoActualizarDTO;
 import proyecto.dto.ProductoCrearDTO;
 import proyecto.dto.ProductoDTO;
@@ -15,64 +16,94 @@ import proyecto.entidades.Empresa;
 import proyecto.entidades.Inventario;
 import proyecto.entidades.Producto;
 import proyecto.entidades.Sede;
+import proyecto.entidades.TipoMovimiento;
 import proyecto.repositorios.InventarioRepository;
 import proyecto.repositorios.ProductoRepository;
 import proyecto.repositorios.SedeRepository;
+import proyecto.servicios.interfaces.InventarioServicio;
 import proyecto.servicios.interfaces.ProductoServicio;
 
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
 @RequiredArgsConstructor
 public class ProductoServicioImpl implements ProductoServicio {
 
-    @Autowired
     private final ProductoRepository productoRepository;
     private final InventarioRepository inventarioRepository;
     private final SedeRepository sedeRepository;
+    private final InventarioServicio inventarioServicio;
 
     @Override
     @Transactional
     public ProductoDTO crearProducto(ProductoCrearDTO dto) {
-        // 🔹 Buscar sede
-        Sede sede = sedeRepository.findById(dto.sedeId())
-                .orElseThrow(() -> new RuntimeException("Sede no encontrada"));
+        return crearProducto(dto, obtenerSede(dto.sedeId()));
+    }
 
-        Empresa empresa = sede.getEmpresa();
-        if (empresa == null) {
-            throw new RuntimeException("La sede no tiene una empresa asociada");
+    @Override
+    @Transactional
+    public List<ProductoDTO> crearProductos(Long sedeId, List<ProductoCrearDTO> productos) {
+        Sede sede = obtenerSede(sedeId);
+        List<ProductoDTO> guardados = new ArrayList<>(productos.size());
+        for (int indice = 0; indice < productos.size(); indice++) {
+            ProductoCrearDTO dto = productos.get(indice);
+            try {
+                if (dto.sedeId() != null && !dto.sedeId().equals(sedeId)) {
+                    throw new IllegalArgumentException("La sede debe coincidir con la del lote");
+                }
+                guardados.add(crearProducto(dto, sede));
+            } catch (IllegalArgumentException ex) {
+                throw new IllegalArgumentException("Fila " + (indice + 1) + ": " + ex.getMessage(), ex);
+            } catch (DataIntegrityViolationException ex) {
+                throw new IllegalArgumentException(
+                        "Fila " + (indice + 1) + ": No se pudo guardar el producto. Revisa los datos y el código de barras",
+                        ex);
+            }
         }
+        return guardados;
+    }
+
+    private Sede obtenerSede(Long sedeId) {
+        Sede sede = sedeRepository.findById(sedeId)
+                .orElseThrow(() -> new IllegalArgumentException("Sede no encontrada"));
+        if (sede.getEmpresa() == null) {
+            throw new IllegalArgumentException("La sede no tiene una empresa asociada");
+        }
+        return sede;
+    }
+
+    private ProductoDTO crearProducto(ProductoCrearDTO dto, Sede sede) {
+        Empresa empresa = sede.getEmpresa();
+        int existencia = dto.existenciaInicial() == null ? 0 : dto.existenciaInicial().intValueExact();
 
         Producto producto = new Producto();
         producto.setEmpresa(empresa);
-        producto.setCodigoBarras(validarCodigoBarras(dto.codigoBarras(), producto.getEmpresa(), producto.getCodigo()));
+        producto.setCodigoBarras(validarCodigoBarras(dto.codigoBarras(), empresa, null));
         producto.setNombre(dto.nombre());
         producto.setDescripcion(dto.descripcion());
         producto.setPrecioProduccion(dto.precioProduccion());
         producto.setPrecioVenta(dto.precioVenta());
         producto.setCategoria(dto.categoria());
         producto.setEstado(true);
-        producto.setEmpresa(empresa);
 
         Producto guardado = productoRepository.save(producto);
 
-        // 🔹 Crear inventario automáticamente
         Inventario inventario = new Inventario();
         inventario.setProducto(guardado);
         inventario.setSede(sede);
-        inventario.setEntradas(0);
-        inventario.setSalidas(0);
-        inventario.setPerdidas(0);
-        inventario.setStockActual(0);
-
         inventarioRepository.save(inventario);
 
-        return mapToDTO(guardado);
+        if (existencia > 0) {
+            inventarioServicio.registrarMovimiento(new MovimientoInventarioDTO(
+                    sede.getId(), guardado.getCodigo(), TipoMovimiento.ENTRADA, existencia, "Existencia inicial"));
+        }
 
+        return mapToDTO(guardado);
     }
 
     @Override

@@ -7,6 +7,7 @@ import lombok.AllArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import proyecto.dto.*;
@@ -28,12 +29,15 @@ import proyecto.servicios.interfaces.VentaServicio;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.regex.Pattern;
 
 @RestController
 @SecurityRequirement(name = "bearerAuth")
 @RequestMapping("api/administrador")
 @AllArgsConstructor
 public class AdministradorController {
+
+    private static final Pattern FILA_PRODUCTO = Pattern.compile("^productos\\[(\\d+)]");
 
     private final AdministradorServicio administradorServicio;
     private final ConfiguracionCocinaSedeService configuracionCocinaSedeService;
@@ -115,9 +119,33 @@ public class AdministradorController {
     }
 
     @PostMapping("/crearProducto")
-    public ResponseEntity<ProductoDTO> crearProducto(@Valid @RequestBody ProductoCrearDTO dto) {
+    public ResponseEntity<ProductoDTO> crearProducto(
+            @RequestHeader("Authorization") String authorization,
+            @Valid @RequestBody ProductoCrearDTO dto) {
+        if (dto.sedeId() == null) {
+            throw new IllegalArgumentException("Debe seleccionar una sede");
+        }
+        Administrador admin = administradorAccesoService.obtenerAdministradorAutenticado(authorization);
+        administradorAccesoService.validarAccesoASede(admin, dto.sedeId());
         ProductoDTO productoCreado = productoService.crearProducto(dto);
         return ResponseEntity.ok(productoCreado);
+    }
+
+    @PostMapping("/productos/lote")
+    public ResponseEntity<MensajeDTO<List<ProductoDTO>>> crearProductos(
+            @RequestHeader("Authorization") String authorization,
+            @Valid @RequestBody ProductosCrearLoteDTO dto,
+            BindingResult validacion) {
+        if (validacion.hasFieldErrors()) {
+            var error = validacion.getFieldErrors().get(0);
+            var fila = FILA_PRODUCTO.matcher(error.getField());
+            String prefijo = fila.find() ? "Fila " + (Integer.parseInt(fila.group(1)) + 1) + ": " : "";
+            throw new IllegalArgumentException(prefijo + error.getDefaultMessage());
+        }
+        Administrador admin = administradorAccesoService.obtenerAdministradorAutenticado(authorization);
+        administradorAccesoService.validarAccesoASede(admin, dto.sedeId());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(new MensajeDTO<>(false, productoService.crearProductos(dto.sedeId(), dto.productos())));
     }
 
     @PutMapping("/productos/{codigo}/desactivar")

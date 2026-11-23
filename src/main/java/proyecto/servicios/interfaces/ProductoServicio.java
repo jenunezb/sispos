@@ -11,6 +11,8 @@ public interface ProductoServicio {
 
     ProductoDTO crearProducto(ProductoCrearDTO dto);
 
+    List<ProductoDTO> crearProductos(Long sedeId, List<ProductoCrearDTO> productos);
+
     void desactivarProducto(Long codigo);
 
     ProductoDTO actualizarProducto(ProductoActualizarDTO dto);
