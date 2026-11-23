@@ -347,7 +347,7 @@ class VentaServicioImplTest {
 
         when(vendedorRepository.findByCorreoIgnoreCase("prod@correo.com")).thenReturn(Optional.of(vendedor));
         when(clienteRepository.findByIdAndEmpresaNit(7L, empresa.getNit())).thenReturn(Optional.of(cliente));
-        when(productoRepository.findById(99L)).thenReturn(Optional.of(producto));
+        when(productoRepository.findByCodigoParaOperacionStock(99L)).thenReturn(Optional.of(producto));
         when(sedeRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(sedeProduccion));
         when(inventarioProduccionRepository.findByProductoCodigoAndSedeId(99L, 10L)).thenReturn(Optional.of(inventario));
         when(precioClienteProductoRepository.findByClienteIdAndProductoCodigo(7L, 99L)).thenReturn(Optional.empty());
@@ -393,7 +393,7 @@ class VentaServicioImplTest {
 
         when(vendedorRepository.findByCorreoIgnoreCase("vend@correo.com")).thenReturn(Optional.of(vendedor));
         when(sedeRepository.findByIdForUpdate(22L)).thenReturn(Optional.of(sedeRequest));
-        when(productoRepository.findById(40L)).thenReturn(Optional.of(producto));
+        when(productoRepository.findByCodigoParaOperacionStock(40L)).thenReturn(Optional.of(producto));
         when(inventarioRepository.findVisibleByProductoCodigoAndSedeId(40L, 22L)).thenReturn(Optional.of(inventario));
         when(ventaRepository.findMaxNumeroConsecutivoBySedeId(22L)).thenReturn(3L);
         when(ventaRepository.save(any(Venta.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -466,7 +466,7 @@ class VentaServicioImplTest {
 
         when(vendedorRepository.findByCorreoIgnoreCase("sede55@correo.com")).thenReturn(Optional.of(vendedor));
         when(sedeRepository.findByIdForUpdate(55L)).thenReturn(Optional.of(sede));
-        when(productoRepository.findById(11L)).thenReturn(Optional.of(producto));
+        when(productoRepository.findByCodigoParaOperacionStock(11L)).thenReturn(Optional.of(producto));
         when(inventarioRepository.findVisibleByProductoCodigoAndSedeId(11L, 55L)).thenReturn(Optional.of(inventario));
         when(ventaRepository.findMaxNumeroConsecutivoBySedeId(eq(55L))).thenReturn(7L);
         when(ventaRepository.save(any(Venta.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -509,7 +509,7 @@ class VentaServicioImplTest {
 
         when(vendedorRepository.findByCorreoIgnoreCase("mixto@correo.com")).thenReturn(Optional.of(vendedor));
         when(sedeRepository.findByIdForUpdate(66L)).thenReturn(Optional.of(sede));
-        when(productoRepository.findById(12L)).thenReturn(Optional.of(producto));
+        when(productoRepository.findByCodigoParaOperacionStock(12L)).thenReturn(Optional.of(producto));
         when(inventarioRepository.findVisibleByProductoCodigoAndSedeId(12L, 66L)).thenReturn(Optional.of(inventario));
         when(ventaRepository.findMaxNumeroConsecutivoBySedeId(66L)).thenReturn(0L);
         when(ventaRepository.save(any(Venta.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -554,7 +554,7 @@ class VentaServicioImplTest {
 
         when(vendedorRepository.findByCorreoIgnoreCase("error@correo.com")).thenReturn(Optional.of(vendedor));
         when(sedeRepository.findByIdForUpdate(77L)).thenReturn(Optional.of(sede));
-        when(productoRepository.findById(13L)).thenReturn(Optional.of(producto));
+        when(productoRepository.findByCodigoParaOperacionStock(13L)).thenReturn(Optional.of(producto));
         when(inventarioRepository.findVisibleByProductoCodigoAndSedeId(13L, 77L)).thenReturn(Optional.of(inventario));
         when(ventaRepository.findMaxNumeroConsecutivoBySedeId(77L)).thenReturn(0L);
 

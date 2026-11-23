@@ -130,7 +130,7 @@ class ProductoServicioImplTest {
     void actualizarPermiteConservarYEliminarCodigoPropio() {
         Empresa empresa = new Empresa(); empresa.setNit(123L);
         Producto producto = new Producto(); producto.setCodigo(2L); producto.setEmpresa(empresa);
-        when(productoRepository.findById(2L)).thenReturn(java.util.Optional.of(producto));
+        when(productoRepository.findByCodigoForUpdate(2L)).thenReturn(java.util.Optional.of(producto));
         when(productoRepository.findByEmpresaNitAndCodigoBarras(123L, "00123"))
                 .thenReturn(java.util.Optional.of(producto));
         when(productoRepository.save(any())).thenAnswer(i -> i.getArgument(0));

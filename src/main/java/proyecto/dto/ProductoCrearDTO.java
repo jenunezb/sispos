@@ -23,8 +23,14 @@ public record ProductoCrearDTO(
         @PositiveOrZero(message = "La existencia inicial debe ser mayor o igual a 0")
         @Digits(integer = 10, fraction = 0, message = "La existencia inicial debe ser un número entero")
         @DecimalMax(value = "2147483647", message = "La existencia inicial supera el máximo permitido")
-        BigDecimal existenciaInicial
+        BigDecimal existenciaInicial,
+        Boolean controlaStock
 ) {
+    public ProductoCrearDTO(String nombre, String descripcion, Double precioProduccion, Double precioVenta,
+                            String categoria, Long sedeId, String codigoBarras, BigDecimal existenciaInicial) {
+        this(nombre, descripcion, precioProduccion, precioVenta, categoria, sedeId, codigoBarras, existenciaInicial, null);
+    }
+
     public ProductoCrearDTO(String nombre, String descripcion, Double precioProduccion, Double precioVenta,
                             String categoria, Long sedeId, String codigoBarras) {
         this(nombre, descripcion, precioProduccion, precioVenta, categoria, sedeId, codigoBarras, null);

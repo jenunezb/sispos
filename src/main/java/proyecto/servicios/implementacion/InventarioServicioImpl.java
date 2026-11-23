@@ -51,8 +51,9 @@ public class InventarioServicioImpl implements InventarioServicio {
 
     @Override
     public void registrarEntrada(Long productoId, Long sedeId, Integer cantidad) {
-        Producto producto = productoRepository.findById(productoId)
+        Producto producto = productoRepository.findByCodigoParaOperacionStock(productoId)
                 .orElseThrow(() -> new RuntimeException("Producto no existe"));
+        validarControlStock(producto);
 
         if (!producto.getMateriasPrimas().isEmpty()) {
             throw new RuntimeException(
@@ -75,8 +76,9 @@ public class InventarioServicioImpl implements InventarioServicio {
     @Transactional
     @Override
     public void registrarSalida(Long productoId, Long sedeId, Integer cantidad, String observacion) {
-        Producto producto = productoRepository.findById(productoId)
+        Producto producto = productoRepository.findByCodigoParaOperacionStock(productoId)
                 .orElseThrow(() -> new RuntimeException("Producto no existe"));
+        validarControlStock(producto);
 
         Inventario inventario = obtenerOcrearInventario(productoId, sedeId);
         Sede sede = inventario.getSede();
@@ -113,8 +115,9 @@ public class InventarioServicioImpl implements InventarioServicio {
 
     @Override
     public void registrarPerdida(Long productoId, Long sedeId, Integer cantidad) {
-        Producto producto = productoRepository.findById(productoId)
+        Producto producto = productoRepository.findByCodigoParaOperacionStock(productoId)
                 .orElseThrow(() -> new RuntimeException("Producto no existe"));
+        validarControlStock(producto);
 
         Inventario inventario = obtenerOcrearInventario(productoId, sedeId);
         Sede sede = inventario.getSede();
@@ -160,8 +163,9 @@ public class InventarioServicioImpl implements InventarioServicio {
 
     @Override
     public void registrarMovimiento(MovimientoInventarioDTO dto) {
-        Producto producto = productoRepository.findById(dto.productoId())
+        Producto producto = productoRepository.findByCodigoParaOperacionStock(dto.productoId())
                 .orElseThrow(() -> new RuntimeException("Producto no existe"));
+        validarControlStock(producto);
 
         if (!producto.getMateriasPrimas().isEmpty() && dto.tipo() == TipoMovimiento.ENTRADA) {
             throw new RuntimeException("No se permiten entradas manuales a productos con materia prima");
@@ -278,6 +282,7 @@ public class InventarioServicioImpl implements InventarioServicio {
         }
 
         Inventario inventario = obtenerOcrearInventario(productoId, sedeId);
+        validarControlStock(inventario.getProducto());
         inventario.setStockMinimo(stockMinimo);
 
         if (stockMinimo == 0) {
@@ -431,8 +436,9 @@ public class InventarioServicioImpl implements InventarioServicio {
         return inventarioRepository
                 .findVisibleByProductoCodigoAndSedeId(productoId, sedeId)
                 .orElseGet(() -> {
-                    Producto producto = productoRepository.findById(productoId)
+                    Producto producto = productoRepository.findByCodigoParaOperacionStock(productoId)
                             .orElseThrow(() -> new RuntimeException("Producto no existe"));
+                    validarControlStock(producto);
                     Sede sede = sedeRepository.findById(sedeId)
                             .orElseThrow(() -> new RuntimeException("Sede no existe"));
                     if (producto.getEmpresa() == null
@@ -465,7 +471,8 @@ public class InventarioServicioImpl implements InventarioServicio {
                 inv.getPerdidas(),
                 inv.getStockMinimo(),
                 inv.getProducto().getPrecioVenta(),
-                inv.getProducto().getCodigoBarras()
+                inv.getProducto().getCodigoBarras(),
+                inv.getProducto().isControlaStock()
         );
     }
 
@@ -758,6 +765,7 @@ public class InventarioServicioImpl implements InventarioServicio {
         Inventario inventario = inventarioRepository
                 .findVisibleByProductoCodigoAndSedeId(item.id(), sedeId)
                 .orElseThrow(() -> new RuntimeException("Producto no encontrado en la sede"));
+        validarControlStock(inventario.getProducto());
 
         if (productoMateriaPrimaRepository.existsByProductoCodigo(item.id())) {
             throw new RuntimeException("No se puede ajustar manualmente un producto con receta");
@@ -803,6 +811,12 @@ public class InventarioServicioImpl implements InventarioServicio {
                 stockAnterior,
                 materiaPrimaSede.getCantidadActualMl()
         );
+    }
+
+    private void validarControlStock(Producto producto) {
+        if (!producto.isControlaStock()) {
+            throw new IllegalArgumentException("El producto no tiene control de stock activo");
+        }
     }
 
     private boolean esEntero(Double valor) {

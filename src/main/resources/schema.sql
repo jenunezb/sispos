@@ -46,6 +46,8 @@ ALTER TABLE empresa
 ALTER TABLE empresa ADD COLUMN IF NOT EXISTS complementos_habilitados BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE producto ADD COLUMN IF NOT EXISTS complementos_habilitados BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE producto ADD COLUMN IF NOT EXISTS complementos_gratis INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE producto ADD COLUMN IF NOT EXISTS controla_stock BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE detalle_venta ADD COLUMN IF NOT EXISTS controlo_stock_al_vender BOOLEAN NOT NULL DEFAULT TRUE;
 
 CREATE TABLE IF NOT EXISTS producto_complemento (
  id BIGSERIAL PRIMARY KEY, producto_id BIGINT NOT NULL, materia_prima_id BIGINT NOT NULL,
@@ -194,6 +196,7 @@ CREATE TABLE IF NOT EXISTS mesa_estado_item (
     total DOUBLE PRECISION NOT NULL,
     CONSTRAINT fk_mesa_estado_item_mesa_estado FOREIGN KEY (mesa_estado_id) REFERENCES mesa_estado(id) ON DELETE CASCADE
 );
+ALTER TABLE mesa_estado_item ADD COLUMN IF NOT EXISTS controla_stock BOOLEAN;
 
 ALTER TABLE venta
     ADD COLUMN IF NOT EXISTS numero_consecutivo BIGINT;
@@ -626,7 +629,8 @@ CREATE INDEX IF NOT EXISTS idx_mov_producto_fecha ON movimiento_stock_producto(i
 INSERT INTO movimiento_stock_producto(inventario_id,fecha,tipo,stock_anterior,stock_nuevo,observacion)
 SELECT i.id,CURRENT_TIMESTAMP AT TIME ZONE 'America/Bogota','APERTURA',i.stock_actual,i.stock_actual,
        'Inicio del historial; no representa una entrada'
-FROM inventario i WHERE NOT EXISTS(SELECT 1 FROM movimiento_stock_producto h WHERE h.inventario_id=i.id);
+FROM inventario i JOIN producto p ON p.codigo=i.producto_id
+WHERE p.controla_stock AND NOT EXISTS(SELECT 1 FROM movimiento_stock_producto h WHERE h.inventario_id=i.id);
 
 -- Compras de mercancía. Esquema aditivo: no modifica movimientos ni existencias previas.
 CREATE TABLE IF NOT EXISTS proveedor (

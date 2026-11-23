@@ -140,8 +140,9 @@ public class MateriaPrimaSedeServiceImpl implements MateriaPrimaSedeService {
         }
 
 
-        Producto producto = productoRepository.findById(productoId)
+        Producto producto = productoRepository.findByCodigoForUpdate(productoId)
                 .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
+        validarControlStockParaReceta(producto);
 
         MateriaPrima materiaPrima = materiaPrimaRepository.findById(materiaPrimaId)
                 .orElseThrow(() -> new RuntimeException("Materia prima no encontrada"));
@@ -239,10 +240,11 @@ public class MateriaPrimaSedeServiceImpl implements MateriaPrimaSedeService {
                         new IllegalStateException("Materia prima de la sede no encontrada")
                 );
 
-        Producto producto = productoRepository.findById(dto.productoId())
+        Producto producto = productoRepository.findByCodigoForUpdate(dto.productoId())
                 .orElseThrow(() ->
                         new IllegalStateException("Producto no encontrado")
                 );
+        validarControlStockParaReceta(producto);
 
         boolean productoVisibleEnSede = inventarioRepository
                 .findVisibleByProductoCodigoAndSedeId(producto.getCodigo(), mpSede.getSede().getId())
@@ -284,6 +286,12 @@ public class MateriaPrimaSedeServiceImpl implements MateriaPrimaSedeService {
                     inventario.setPerdidas(0);
                     inventarioRepository.save(inventario);
                 });
+    }
+
+    private void validarControlStockParaReceta(Producto producto) {
+        if (!producto.isControlaStock()) {
+            throw new IllegalArgumentException("Activa el control de stock antes de vincular ingredientes");
+        }
     }
 
     @Override

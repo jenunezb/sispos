@@ -27,6 +27,8 @@ public interface InventarioRepository extends JpaRepository<Inventario, Long> {
     """)
     List<Inventario> findVisiblesBySedeIdOrderByProductoCodigoAsc(@Param("sedeId") Long sedeId);
 
+    List<Inventario> findByProductoCodigoAndSedeEmpresaNitOrderBySedeIdAsc(Long productoId, Long empresaNit);
+
     @Query("""
         SELECT i
         FROM Inventario i
@@ -36,6 +38,7 @@ public interface InventarioRepository extends JpaRepository<Inventario, Long> {
           AND p.activo = true
           AND p.empresa.nit = s.empresa.nit
           AND p.materiasPrimas IS EMPTY
+          AND p.controlaStock = true
         ORDER BY p.codigo ASC
     """)
     List<Inventario> findProductosSueltosBySedeIdOrderByProductoCodigoAsc(@Param("sedeId") Long sedeId);
@@ -69,7 +72,8 @@ SELECT new proyecto.dto.InventarioDTO(
     COALESCE(i.perdidas, 0),
     COALESCE(i.stockMinimo, 0),
     p.precioVenta,
-    p.codigoBarras
+    p.codigoBarras,
+    p.controlaStock
 )
 FROM Producto p
 JOIN p.empresa e

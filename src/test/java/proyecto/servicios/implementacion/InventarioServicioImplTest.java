@@ -69,7 +69,7 @@ class InventarioServicioImplTest {
         sede.setEmpresa(empresaSede);
 
         when(inventarioRepository.findVisibleByProductoCodigoAndSedeId(59L, 7L)).thenReturn(Optional.empty());
-        when(productoRepository.findById(59L)).thenReturn(Optional.of(producto));
+        when(productoRepository.findByCodigoParaOperacionStock(59L)).thenReturn(Optional.of(producto));
         when(sedeRepository.findById(7L)).thenReturn(Optional.of(sede));
 
         RuntimeException error = assertThrows(RuntimeException.class,
@@ -293,7 +293,7 @@ class InventarioServicioImplTest {
         materiaPrimaSede.setCantidadActualMl(500.0);
         materiaPrimaSede.setActiva(true);
 
-        when(productoRepository.findById(123L)).thenReturn(Optional.of(producto));
+        when(productoRepository.findByCodigoParaOperacionStock(123L)).thenReturn(Optional.of(producto));
         when(sedeRepository.findById(7L)).thenReturn(Optional.of(sede));
         when(inventarioRepository.findVisibleByProductoCodigoAndSedeId(123L, 7L)).thenReturn(Optional.of(inventario));
         when(materiaPrimaSedeRepository.findByMateriaPrimaAndSede(materiaPrima, sede)).thenReturn(Optional.of(materiaPrimaSede));
@@ -356,7 +356,7 @@ class InventarioServicioImplTest {
         materiaPrimaSede.setCantidadActualMl(100.0);
         materiaPrimaSede.setActiva(true);
 
-        when(productoRepository.findById(123L)).thenReturn(Optional.of(producto));
+        when(productoRepository.findByCodigoParaOperacionStock(123L)).thenReturn(Optional.of(producto));
         when(sedeRepository.findById(7L)).thenReturn(Optional.of(sede));
         when(inventarioRepository.findVisibleByProductoCodigoAndSedeId(123L, 7L)).thenReturn(Optional.of(inventario));
         when(materiaPrimaSedeRepository.findByMateriaPrimaAndSede(materiaPrima, sede)).thenReturn(Optional.of(materiaPrimaSede));

@@ -14,7 +14,18 @@ public class Inventario {
 
     @PrePersist
     void registrarApertura() {
-        if (movimientosStock.isEmpty()) registrarStock(stockActual, "APERTURA", "Inicio del historial");
+        if (producto.isControlaStock() && movimientosStock.isEmpty()) {
+            registrarStock(stockActual, "APERTURA", "Inicio del historial");
+        }
+    }
+
+    public void registrarConteoDeReactivacion(int cantidad) {
+        String observacion = "Conteo físico al reactivar el control de stock";
+        if (cantidad == 0 && stockActual == 0 && movimientosStock.isEmpty()) {
+            registrarStock(cantidad, "APERTURA", observacion);
+        } else {
+            cambiarStock(cantidad, "REACTIVACION_CONTROL_STOCK", observacion);
+        }
     }
 
     public void setStockActual(Integer cantidad) {

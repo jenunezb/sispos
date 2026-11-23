@@ -96,7 +96,11 @@ public class CompraService {
                 stock.getMovimientos().get(stock.getMovimientos().size()-1).setCompraId(c.getId());
                 stocksMateria.save(stock);
             } else {
-                Producto p = productos.findByCodigoAndEmpresaNit(l.productoId(), sede.getEmpresa().getNit()).orElseThrow(() -> new IllegalArgumentException("Producto no encontrado en la empresa"));
+                Producto p = productos.findByCodigoForUpdate(l.productoId())
+                        .filter(producto -> producto.getEmpresa() != null
+                                && sede.getEmpresa().getNit().equals(producto.getEmpresa().getNit()))
+                        .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado en la empresa"));
+                if (!p.isControlaStock()) throw new IllegalArgumentException("El producto no tiene control de stock activo");
                 if (p.getActivo() == null || !p.getActivo() || !p.getMateriasPrimas().isEmpty()) throw new IllegalArgumentException("Solo se pueden recibir productos activos para reventa, sin receta");
                 if (l.cantidad().stripTrailingZeros().scale() > 0) throw new IllegalArgumentException("La cantidad de producto terminado debe ser un número entero");
                 int cantidad = l.cantidad().intValueExact();

@@ -3,6 +3,7 @@ package proyecto.entidades;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.PositiveOrZero;
 import lombok.*;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.io.Serializable;
 import java.math.BigDecimal;
@@ -11,6 +12,7 @@ import java.util.List;
 
 @Getter @Setter @NoArgsConstructor @ToString
 @Entity
+@DynamicUpdate
 @Table(uniqueConstraints = @UniqueConstraint(name = "uk_producto_empresa_codigo_barras", columnNames = {"empresa_id", "codigo_barras"}))
 public class Producto implements Serializable {
 
@@ -64,6 +66,9 @@ public class Producto implements Serializable {
     private Boolean estado = true;
 
     private Boolean activo = true;
+
+    @Column(name = "controla_stock", nullable = false)
+    private boolean controlaStock = true;
 
     @Column(name = "complementos_habilitados", nullable = false)
     private Boolean complementosHabilitados = false;

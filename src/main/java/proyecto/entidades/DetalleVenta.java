@@ -18,6 +18,9 @@ public class DetalleVenta {
     private Double precioUnitario;
     private Double subtotal;
 
+    @Column(name = "controlo_stock_al_vender", nullable = false)
+    private boolean controloStockAlVender = true;
+
     @Column(name = "precio_unitario_fiscal", precision = 19, scale = 6)
     private BigDecimal precioUnitarioFiscal;
 

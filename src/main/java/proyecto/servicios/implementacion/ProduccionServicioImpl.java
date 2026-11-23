@@ -294,9 +294,12 @@ public class ProduccionServicioImpl implements ProduccionServicio {
             String observacion
     ) {
 
-        Producto producto = productoRepository.findById(productoId)
+        Producto producto = productoRepository.findByCodigoParaOperacionStock(productoId)
                 .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
 
+        if (!producto.isControlaStock()) {
+            throw new IllegalArgumentException("El producto no tiene control de stock activo");
+        }
         if (producto.getEmpresa() == null || !empresa.getNit().equals(producto.getEmpresa().getNit())) {
             throw new RuntimeException("El producto no pertenece a la empresa del perfil de produccion");
         }

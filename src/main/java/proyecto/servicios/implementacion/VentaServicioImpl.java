@@ -169,13 +169,20 @@ public class VentaServicioImpl implements VentaServicio {
 
             if (d.productoId() != null) {
 
-                Producto producto = productoRepository.findById(d.productoId())
+                Producto producto = productoRepository.findByCodigoParaOperacionStock(d.productoId())
                         .orElseThrow(() -> new RuntimeException("Producto no existe"));
 
+                detalle.setControloStockAlVender(producto.isControlaStock());
                 if (ventaProduccion) {
+                    if (!producto.isControlaStock()) {
+                        throw new IllegalArgumentException("El producto no administra inventario de producción");
+                    }
                     descontarInventarioProduccion(producto, sede, d.cantidad(), vendedor, cliente);
-                } else {
+                } else if (producto.isControlaStock()) {
                     procesarDescuentoInventarioGeneral(producto, sede, d.cantidad());
+                } else if (!Boolean.TRUE.equals(producto.getActivo())
+                        || inventarioRepository.findVisibleByProductoCodigoAndSedeId(producto.getCodigo(), sede.getId()).isEmpty()) {
+                    throw new IllegalArgumentException("El producto no está disponible en la sede");
                 }
 
                 Double precioUnitario = producto.getPrecioVenta();
@@ -578,10 +585,12 @@ public class VentaServicioImpl implements VentaServicio {
                 continue;
             }
 
-            if (ventaProduccion) {
-                ajustarInventarioProduccionPorEstado(venta, producto, cantidad, valido);
-            } else {
-                ajustarInventarioGeneralPorEstado(venta.getSede(), producto, cantidad, valido);
+            if (detalle.isControloStockAlVender()) {
+                if (ventaProduccion) {
+                    ajustarInventarioProduccionPorEstado(venta, producto, cantidad, valido);
+                } else {
+                    ajustarInventarioGeneralPorEstado(venta.getSede(), producto, cantidad, valido);
+                }
             }
             ajustarComplementosPorEstado(venta.getSede(), detalle, producto, valido);
         }
@@ -611,7 +620,9 @@ public class VentaServicioImpl implements VentaServicio {
             inventario.cambiarStock(nuevoStock, validar ? tipoVenta(producto) : "ANULACION_VENTA",
                     validar ? "Venta marcada nuevamente como valida" : "Devolucion por venta invalida");
             inventarioRepository.save(inventario);
-            notificacionStockMinimoService.evaluarYNotificar(inventario, inventario.getStockActual());
+            if (producto.isControlaStock()) {
+                notificacionStockMinimoService.evaluarYNotificar(inventario, inventario.getStockActual());
+            }
         }
 
         registrarMovimientoEstado(sede, producto, cantidad, validar);

@@ -122,6 +122,7 @@ public class MesaEstadoServicioImpl implements MesaEstadoServicio {
 
             if (itemDto.producto() != null) {
                 item.setProductoId(itemDto.producto().productoId());
+                item.setControlaStock(itemDto.producto().controlaStock());
                 item.setProductoNombre(itemDto.producto().productoNombre());
                 item.setStockActual(itemDto.producto().stockActual());
                 item.setEntradas(itemDto.producto().entradas());
@@ -157,7 +158,9 @@ public class MesaEstadoServicioImpl implements MesaEstadoServicio {
                                 item.getSalidas(),
                                 item.getPerdidas(),
                                 item.getStockMinimo(),
-                                item.getPrecioVenta()
+                                item.getPrecioVenta(),
+                                null,
+                                item.getControlaStock()
                         )
                                 : null,
                         item.getNombreLibre(),

@@ -6,18 +6,23 @@ import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.multipart.MultipartFile;
 import proyecto.dto.MovimientoInventarioDTO;
 import proyecto.dto.ProductoActualizarDTO;
 import proyecto.dto.ProductoCrearDTO;
 import proyecto.dto.ProductoDTO;
+import proyecto.dto.SedeControlStockDTO;
+import proyecto.entidades.Administrador;
 import proyecto.entidades.Empresa;
 import proyecto.entidades.Inventario;
 import proyecto.entidades.Producto;
 import proyecto.entidades.Sede;
 import proyecto.entidades.TipoMovimiento;
 import proyecto.repositorios.InventarioRepository;
+import proyecto.repositorios.InventarioProduccionRepository;
 import proyecto.repositorios.ProductoRepository;
 import proyecto.repositorios.SedeRepository;
 import proyecto.servicios.interfaces.InventarioServicio;
@@ -26,9 +31,12 @@ import proyecto.servicios.interfaces.ProductoServicio;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -38,6 +46,8 @@ public class ProductoServicioImpl implements ProductoServicio {
     private final InventarioRepository inventarioRepository;
     private final SedeRepository sedeRepository;
     private final InventarioServicio inventarioServicio;
+    private final InventarioProduccionRepository inventarioProduccionRepository;
+    private final AdministradorAccesoService administradorAccesoService;
 
     @Override
     @Transactional
@@ -80,6 +90,10 @@ public class ProductoServicioImpl implements ProductoServicio {
     private ProductoDTO crearProducto(ProductoCrearDTO dto, Sede sede) {
         Empresa empresa = sede.getEmpresa();
         int existencia = dto.existenciaInicial() == null ? 0 : dto.existenciaInicial().intValueExact();
+        boolean controlaStock = !Boolean.FALSE.equals(dto.controlaStock());
+        if (!controlaStock && existencia > 0) {
+            throw new IllegalArgumentException("Un producto sin control de stock no admite existencia inicial");
+        }
 
         Producto producto = new Producto();
         producto.setEmpresa(empresa);
@@ -89,6 +103,7 @@ public class ProductoServicioImpl implements ProductoServicio {
         producto.setPrecioProduccion(dto.precioProduccion());
         producto.setPrecioVenta(dto.precioVenta());
         producto.setCategoria(dto.categoria());
+        producto.setControlaStock(controlaStock);
         producto.setEstado(true);
 
         Producto guardado = productoRepository.save(producto);
@@ -134,9 +149,18 @@ public class ProductoServicioImpl implements ProductoServicio {
     @Override
     @Transactional
     public ProductoDTO actualizarProducto(ProductoActualizarDTO dto) {
-        Producto producto = productoRepository.findById(dto.codigo())
+        return actualizarProducto(dto, null);
+    }
+
+    @Override
+    @Transactional
+    public ProductoDTO actualizarProducto(ProductoActualizarDTO dto, Administrador administrador) {
+        Producto producto = productoRepository.findByCodigoForUpdate(dto.codigo())
                 .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
 
+        if (dto.controlaStock() != null) {
+            cambiarControlDeStock(producto, dto.controlaStock(), dto.existenciasPorSede(), administrador);
+        }
         producto.setCodigoBarras(validarCodigoBarras(dto.codigoBarras(), producto.getEmpresa(), producto.getCodigo()));
         producto.setNombre(dto.nombre());
         producto.setDescripcion(dto.descripcion());
@@ -147,6 +171,55 @@ public class ProductoServicioImpl implements ProductoServicio {
 
         Producto actualizado = productoRepository.save(producto);
         return mapToDTO(actualizado);
+    }
+
+    @Override
+    @Transactional
+    public List<SedeControlStockDTO> listarSedesControlStock(Long codigo, Administrador administrador) {
+        Producto producto = productoRepository.findById(codigo)
+                .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
+        return inventariosParaControlStock(producto, administrador).stream()
+                .map(inv -> new SedeControlStockDTO(inv.getSede().getId(), inv.getSede().getUbicacion(), inv.getStockActual()))
+                .toList();
+    }
+
+    private void cambiarControlDeStock(Producto producto, boolean activar, Map<Long, BigDecimal> existencias,
+                                      Administrador administrador) {
+        List<Inventario> inventarios = inventariosParaControlStock(producto, administrador);
+        if (producto.isControlaStock() == activar) {
+            return;
+        }
+        if (!activar && (!producto.getMateriasPrimas().isEmpty()
+                || inventarioProduccionRepository.existsByProductoCodigo(producto.getCodigo()))) {
+            throw new IllegalArgumentException("El producto tiene receta o inventario de producción y requiere control de stock");
+        }
+        if (activar && (existencias == null || existencias.size() != inventarios.size()
+                || inventarios.stream().anyMatch(inv -> existencias.get(inv.getSede().getId()) == null))) {
+            throw new IllegalArgumentException("Confirma la existencia física de todas las sedes del producto");
+        }
+        for (Inventario inventario : inventarios) {
+            if (activar) {
+                inventario.registrarConteoDeReactivacion(existencias.get(inventario.getSede().getId()).intValueExact());
+            }
+            inventario.setAlertaStockMinimoActiva(false);
+        }
+        producto.setControlaStock(activar);
+    }
+
+    private List<Inventario> inventariosParaControlStock(Producto producto, Administrador administrador) {
+        Empresa empresa = producto.getEmpresa();
+        if (administrador == null || empresa == null || (!administrador.isEsSuperAdmin()
+                && (administrador.getEmpresa() == null
+                || !Objects.equals(empresa.getNit(), administrador.getEmpresa().getNit())))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes acceso al control de stock de este producto");
+        }
+        List<Inventario> inventarios = inventarioRepository
+                .findByProductoCodigoAndSedeEmpresaNitOrderBySedeIdAsc(producto.getCodigo(), empresa.getNit());
+        if (inventarios.isEmpty()) {
+            administradorAccesoService.validarAdministradorEmpresa(administrador);
+        }
+        inventarios.forEach(inv -> administradorAccesoService.validarAccesoASede(administrador, inv.getSede().getId()));
+        return inventarios;
     }
 
     @Override
@@ -263,7 +336,8 @@ public class ProductoServicioImpl implements ProductoServicio {
                 producto.getPrecioVenta(),
                 producto.getCategoria(),
                 producto.getEstado(),
-                producto.getCodigoBarras()
+                producto.getCodigoBarras(),
+                producto.isControlaStock()
         );
     }
 }

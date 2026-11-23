@@ -6,5 +6,5 @@ public record ProductoDTO(Long codigo,
                           Double precioProduccion,
                           Double precioVenta,
                           String categoria,
-                          Boolean estado, String codigoBarras) {
+                          Boolean estado, String codigoBarras, boolean controlaStock) {
 }

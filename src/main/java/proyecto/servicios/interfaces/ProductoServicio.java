@@ -6,6 +6,8 @@ import org.springframework.web.multipart.MultipartFile;
 import proyecto.dto.ProductoActualizarDTO;
 import proyecto.dto.ProductoCrearDTO;
 import proyecto.dto.ProductoDTO;
+import proyecto.dto.SedeControlStockDTO;
+import proyecto.entidades.Administrador;
 
 public interface ProductoServicio {
 
@@ -16,6 +18,10 @@ public interface ProductoServicio {
     void desactivarProducto(Long codigo);
 
     ProductoDTO actualizarProducto(ProductoActualizarDTO dto);
+
+    ProductoDTO actualizarProducto(ProductoActualizarDTO dto, Administrador administrador);
+
+    List<SedeControlStockDTO> listarSedesControlStock(Long codigo, Administrador administrador);
 
     ProductoDTO obtenerProductoPorCodigo(Long codigo);
 

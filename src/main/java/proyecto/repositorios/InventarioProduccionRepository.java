@@ -10,6 +10,8 @@ import java.util.Optional;
 @Repository
 public interface InventarioProduccionRepository extends JpaRepository<InventarioProduccion, Long> {
 
+    boolean existsByProductoCodigo(Long productoId);
+
     Optional<InventarioProduccion> findByProductoCodigoAndSedeId(Long productoId, Long sedeId);
 
     Optional<InventarioProduccion> findByProductoCodigoAndSedeIdAndProductoActivoTrue(Long productoId, Long sedeId);

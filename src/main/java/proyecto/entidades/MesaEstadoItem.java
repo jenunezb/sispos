@@ -25,6 +25,9 @@ public class MesaEstadoItem {
     @Column(name = "producto_id")
     private Long productoId;
 
+    @Column(name = "controla_stock")
+    private Boolean controlaStock;
+
     @Column(name = "producto_nombre", length = 255)
     private String productoNombre;
 

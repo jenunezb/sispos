@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import proyecto.dto.*;
 import proyecto.entidades.Administrador;
 import proyecto.entidades.Empresa;
@@ -180,10 +181,27 @@ public class AdministradorController {
     }
 
     @PutMapping("/productos")
-    public ResponseEntity<ProductoDTO> editarProducto(@Valid @RequestBody ProductoActualizarDTO dto) {
-
-        ProductoDTO productoActualizado = productoService.actualizarProducto(dto);
+    public ResponseEntity<ProductoDTO> editarProducto(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @Valid @RequestBody ProductoActualizarDTO dto) {
+        ProductoDTO productoActualizado = dto.controlaStock() == null
+                ? productoService.actualizarProducto(dto)
+                : productoService.actualizarProducto(dto, obtenerAdministradorControlStock(authorization));
         return ResponseEntity.ok(productoActualizado);
+    }
+
+    @GetMapping("/productos/{codigo}/sedes-control-stock")
+    public List<SedeControlStockDTO> listarSedesControlStock(
+            @RequestHeader("Authorization") String authorization, @PathVariable Long codigo) {
+        return productoService.listarSedesControlStock(codigo, obtenerAdministradorControlStock(authorization));
+    }
+
+    private Administrador obtenerAdministradorControlStock(String authorization) {
+        if (authorization == null || authorization.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                    "Debes iniciar sesión para cambiar el control de stock");
+        }
+        return administradorAccesoService.obtenerAdministradorAutenticado(authorization);
     }
 
     @GetMapping("/listar-vendedores")

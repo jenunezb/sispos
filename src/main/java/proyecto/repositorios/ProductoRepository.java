@@ -1,6 +1,8 @@
 package proyecto.repositorios;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -17,6 +19,14 @@ public interface ProductoRepository extends JpaRepository<Producto, Long> {
     List<Producto> findByActivoTrueAndEmpresaNitOrderByCodigoAsc(Long empresaNit);
 
     Optional<Producto> findByCodigoAndEmpresaNit(Long codigo, Long empresaNit);
+
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT p FROM Producto p WHERE p.codigo = :codigo")
+    Optional<Producto> findByCodigoParaOperacionStock(@Param("codigo") Long codigo);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Producto p WHERE p.codigo = :codigo")
+    Optional<Producto> findByCodigoForUpdate(@Param("codigo") Long codigo);
 
     @Query("""
         SELECT DISTINCT p

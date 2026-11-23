@@ -361,8 +361,8 @@ class ProduccionServicioImplTest {
         productoB.setEmpresa(empresa);
 
         when(vendedorRepository.findByCorreo("prod@correo.com")).thenReturn(Optional.of(produccion));
-        when(productoRepository.findById(40L)).thenReturn(Optional.of(productoA));
-        when(productoRepository.findById(41L)).thenReturn(Optional.of(productoB));
+        when(productoRepository.findByCodigoParaOperacionStock(40L)).thenReturn(Optional.of(productoA));
+        when(productoRepository.findByCodigoParaOperacionStock(41L)).thenReturn(Optional.of(productoB));
         when(inventarioProduccionRepository.findByProductoCodigoAndSedeId(40L, 5L)).thenReturn(Optional.empty());
         when(inventarioProduccionRepository.findByProductoCodigoAndSedeId(41L, 5L)).thenReturn(Optional.empty());
         when(inventarioProduccionRepository.save(any(InventarioProduccion.class))).thenAnswer(inv -> inv.getArgument(0));
