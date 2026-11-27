@@ -39,7 +39,7 @@ class CorreccionPagoServiceTest {
         caja = new CajaTurno(); caja.setId(2L); caja.setEstado(EstadoCaja.ABIERTA);
         caja.setFechaApertura(venta.getFecha().minusHours(1));
         when(ventas.bloquearPorId(1L)).thenReturn(Optional.of(venta));
-        when(cajas.bloquearTurnosDeVenta(3L, venta.getFecha())).thenReturn(List.of(caja));
+        when(cajas.bloquearTurnosPorSedeYFecha(3L, venta.getFecha())).thenReturn(List.of(caja));
     }
 
     @Test void corrigeSoloPagoYAudita() {
@@ -60,7 +60,7 @@ class CorreccionPagoServiceTest {
     }
 
     @Test void vendedorNoCorrigeSinTurno() {
-        when(cajas.bloquearTurnosDeVenta(any(), any())).thenReturn(List.of());
+        when(cajas.bloquearTurnosPorSedeYFecha(any(), any())).thenReturn(List.of());
         assertThrows(IllegalArgumentException.class, () -> service.corregir("Bearer token", 1L, dto));
     }
 

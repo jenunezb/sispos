@@ -28,9 +28,9 @@ class CorreccionPagoPersistenceTest {
         venta.setNumeroConsecutivo(1L); venta.setModoPago(ModoPago.EFECTIVO);
         venta.setMontoEfectivo(5000.0); venta.setMontoTransferencia(0.0); em.persist(venta); em.flush();
         Long id = venta.getId(); em.clear();
-        assertEquals(1, cajas.bloquearTurnosDeVenta(sede.getId(), fecha).size());
-        assertTrue(cajas.bloquearTurnosDeVenta(otra.getId(), fecha).isEmpty());
-        assertTrue(cajas.bloquearTurnosDeVenta(sede.getId(), fecha.minusDays(1)).isEmpty());
+        assertEquals(1, cajas.bloquearTurnosPorSedeYFecha(sede.getId(), fecha).size());
+        assertTrue(cajas.bloquearTurnosPorSedeYFecha(otra.getId(), fecha).isEmpty());
+        assertTrue(cajas.bloquearTurnosPorSedeYFecha(sede.getId(), fecha.minusDays(1)).isEmpty());
         assertTrue(cajas.bloquearPorId(caja.getId()).isPresent());
         Venta bloqueada = ventas.bloquearPorId(id).orElseThrow();
         bloqueada.setModoPago(ModoPago.TRANSFERENCIA); bloqueada.setMontoEfectivo(0.0);

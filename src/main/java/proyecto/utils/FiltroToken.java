@@ -92,10 +92,10 @@ public class FiltroToken extends OncePerRequestFilter {
                     String rol = (String) jws.getBody().get("rol");
                     Boolean esSuperAdmin = jws.getBody().get("esSuperAdmin", Boolean.class);
 
-                    boolean vendedorPuedeUsarRecursosPremium =
-                            rol.equals("vendedor") &&
-                            (requestURI.startsWith("/api/administrador/gastos")
-                                    || requestURI.startsWith("/api/administrador/cajas"));
+                    boolean vendedorPuedeConsultarORegistrarGastos = ruta.equals("/api/administrador/gastos")
+                            && ("GET".equals(req.getMethod()) || "POST".equals(req.getMethod()));
+                    boolean vendedorPuedeUsarRecursosPremium = "vendedor".equals(rol)
+                            && (vendedorPuedeConsultarORegistrarGastos || ruta.startsWith("/api/administrador/cajas"));
 
                     boolean noAutorizado =
                             ((requestURI.startsWith("/api/clientes") || requestURI.startsWith("/api/ventas"))

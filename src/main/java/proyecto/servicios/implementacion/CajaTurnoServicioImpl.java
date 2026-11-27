@@ -2,6 +2,8 @@ package proyecto.servicios.implementacion;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import proyecto.dto.CajaAperturaDTO;
 import proyecto.dto.CajaCierreDTO;
 import proyecto.dto.CajaResumenDTO;
@@ -154,6 +156,18 @@ public class CajaTurnoServicioImpl implements CajaTurnoServicio {
                 .stream()
                 .map(this::mapToResponse)
                 .toList();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void actualizarResumenCerrado(CajaTurno caja) {
+        if (caja.getEstado() == EstadoCaja.CERRADA) {
+            CajaResumenDTO resumen = construirResumen(caja, caja.getFechaCierre());
+            caja.setVentasEfectivo(resumen.ventasEfectivo());
+            caja.setGastosEfectivo(resumen.gastosEfectivo());
+            caja.setEfectivoEsperado(resumen.efectivoEsperado());
+            caja.setDiferencia(resumen.diferencia());
+        }
     }
 
     private CajaTurnoResponseDTO mapToResponse(CajaTurno caja) {

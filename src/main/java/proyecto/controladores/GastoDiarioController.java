@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import proyecto.dto.GastoDiarioCrearDTO;
+import proyecto.dto.GastoDiarioEditarDTO;
 import proyecto.dto.GastoDiarioResponseDTO;
 import proyecto.dto.MensajeDTO;
 import proyecto.entidades.Administrador;
@@ -60,6 +61,29 @@ public class GastoDiarioController {
                 false,
                 gastoDiarioServicio.crear(admin, dto)
         ));
+    }
+
+    @PutMapping("/{gastoId}")
+    public ResponseEntity<MensajeDTO<GastoDiarioResponseDTO>> editar(
+            @RequestHeader("Authorization") String authorization,
+            @PathVariable Long gastoId,
+            @RequestParam Long sedeId,
+            @Valid @RequestBody GastoDiarioEditarDTO dto
+    ) {
+        Administrador admin = administradorAccesoService.obtenerAdministradorAutenticado(authorization);
+        return ResponseEntity.ok(new MensajeDTO<>(false, gastoDiarioServicio.editar(admin, sedeId, gastoId, dto)));
+    }
+
+    @DeleteMapping("/{gastoId}")
+    public ResponseEntity<Void> eliminar(
+            @RequestHeader("Authorization") String authorization,
+            @PathVariable Long gastoId,
+            @RequestParam Long sedeId,
+            @RequestParam long version
+    ) {
+        Administrador admin = administradorAccesoService.obtenerAdministradorAutenticado(authorization);
+        gastoDiarioServicio.eliminar(admin, sedeId, gastoId, version);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping

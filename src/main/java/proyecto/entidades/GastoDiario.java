@@ -20,6 +20,10 @@ public class GastoDiario {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Version
+    @Column(nullable = false)
+    private long version;
+
     @Column(nullable = false, length = 255)
     private String descripcion;
 

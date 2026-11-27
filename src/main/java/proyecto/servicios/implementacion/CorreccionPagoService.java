@@ -44,7 +44,7 @@ public class CorreccionPagoService {
                 || (dto.modoPago() != ModoPago.EFECTIVO && dto.modoPago() != ModoPago.TRANSFERENCIA))
             throw new IllegalArgumentException("Esta corrección solo permite efectivo y transferencia, no pagos mixtos");
         if (venta.getModoPago() == dto.modoPago()) throw new IllegalArgumentException("Selecciona un medio de pago diferente");
-        var turnos = cajas.bloquearTurnosDeVenta(venta.getSede().getId(), venta.getFecha());
+        var turnos = cajas.bloquearTurnosPorSedeYFecha(venta.getSede().getId(), venta.getFecha());
         if (turnos.size() > 1) throw new IllegalArgumentException("La venta coincide con varios turnos. Requiere revisión de soporte");
         CajaTurno caja = turnos.isEmpty() ? null : turnos.get(0);
         if (!admin && (caja == null || caja.getEstado() != EstadoCaja.ABIERTA))

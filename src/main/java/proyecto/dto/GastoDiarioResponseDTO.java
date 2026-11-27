@@ -16,6 +16,8 @@ public record GastoDiarioResponseDTO(
         String administradorNombre,
         Integer vendedorId,
         String vendedorNombre,
-        String registradoPorRol
+        String registradoPorRol,
+        boolean editable,
+        long version
 ) {
 }

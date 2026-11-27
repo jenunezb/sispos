@@ -10,14 +10,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import proyecto.dto.CajaCierreDTO;
 import proyecto.dto.CompraDTO;
 import proyecto.dto.GastoDiarioCrearDTO;
+import proyecto.dto.GastoDiarioEditarDTO;
 import proyecto.dto.PagoCompraDTO;
 import proyecto.entidades.Administrador;
 import proyecto.entidades.CajaTurno;
@@ -41,6 +44,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -131,6 +135,7 @@ class CompraCajaPersistenceTest {
         registrarToken("admin", "administrador", admin.getCorreo());
         registrarToken("vendedor", "vendedor", vendedor.getCorreo());
         when(acceso.obtenerAdministradorAutenticado(ADMIN)).thenReturn(admin);
+        when(acceso.tieneAccesoASede(admin, sede.getId())).thenReturn(true);
         when(suscripcion.tieneGastosHabilitados(sede.getId())).thenReturn(true);
         when(suscripcion.tieneCajaHabilitada(sede.getId())).thenReturn(true);
     }
@@ -204,6 +209,71 @@ class CompraCajaPersistenceTest {
         assertEquals(0, cantidad("SELECT count(*) FROM inventario WHERE sede_id = ?"));
         assertEquals(0, cantidad("SELECT count(*) FROM gasto_diario WHERE sede_id = ?"));
         assertEquals(200000.0, cajas.obtenerPorId(caja.getId()).resumen().efectivoEsperado());
+    }
+
+    @Test
+    void corregirGastoDelVendedorActualizaBalanceCajaYAuditoria() {
+        gastos.crear(vendedor, new GastoDiarioCrearDTO(sede.getId(), "Transporte", 5000.0, ModoPago.EFECTIVO));
+        var original = gastos.listar(empresa.getNit(), sede.getId(), caja.getFechaApertura(),
+                FechaColombiaUtils.ahora()).get(0);
+        assertTrue(original.editable());
+        assertEquals(0L, original.version());
+
+        var editado = gastos.editar(admin, sede.getId(), original.id(),
+                new GastoDiarioEditarDTO(" Domicilio ", 8000.0, ModoPago.EFECTIVO, original.version()));
+        assertEquals(original.fecha(), editado.fecha());
+        assertEquals(vendedor.getCodigo(), editado.vendedorId());
+        assertEquals("Domicilio", editado.descripcion());
+        assertEquals(1L, editado.version());
+        assertEquals(192000.0, cajas.obtenerCajaActual(sede.getId()).resumen().efectivoEsperado());
+        assertEquals(8000.0, balances.balanceDelDia(empresa.getNit()).totalGastos());
+
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
+                () -> gastos.eliminar(admin, sede.getId(), original.id(), original.version())).getStatusCode());
+        cajas.cerrarCaja(admin, caja.getId(), new CajaCierreDTO(192000.0, null));
+
+        var transferencia = gastos.editar(admin, sede.getId(), editado.id(),
+                new GastoDiarioEditarDTO(editado.descripcion(), editado.valor(), ModoPago.TRANSFERENCIA, editado.version()));
+        assertEquals(8000.0, balances.balanceDelDia(empresa.getNit()).gastosTransferencia());
+        var cierre = cajas.obtenerPorId(caja.getId()).resumen();
+        assertEquals(200000.0, cierre.efectivoEsperado());
+        assertEquals(192000.0, cierre.efectivoContado());
+        assertEquals(-8000.0, cierre.diferencia());
+        assertEquals(0.0, jdbc.queryForObject("SELECT gastos_efectivo FROM caja_turno WHERE id = ?", Double.class, caja.getId()));
+
+        var efectivo = gastos.editar(admin, sede.getId(), transferencia.id(),
+                new GastoDiarioEditarDTO(transferencia.descripcion(), 6000.0, ModoPago.EFECTIVO, transferencia.version()));
+        gastos.eliminar(admin, sede.getId(), efectivo.id(), efectivo.version());
+
+        assertEquals(0, cantidad("SELECT count(*) FROM gasto_diario WHERE sede_id = ?"));
+        assertEquals(0.0, balances.balanceDelDia(empresa.getNit()).totalGastos());
+        assertEquals(200000.0, jdbc.queryForObject("SELECT efectivo_esperado FROM caja_turno WHERE id = ?", Double.class, caja.getId()));
+        assertEquals(3, cantidad("SELECT count(*) FROM correccion_gasto_diario WHERE sede_id = ? AND accion = 'EDICION'"));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM correccion_gasto_diario
+                WHERE gasto_id = ? AND administrador_id = ? AND vendedor_registro_id = ?
+                  AND accion = 'ELIMINACION' AND valor_anterior = 6000 AND modo_pago_anterior = 'EFECTIVO'
+                """, Integer.class, original.id(), admin.getCodigo(), vendedor.getCodigo()));
+    }
+
+    @Test
+    void laCorreccionRespetaSedeYProtegePagosDeCompra() {
+        compras.recibir(VENDEDOR, compra("A-105", "EFECTIVO", 50000, true));
+        var pago = gastos.listar(empresa.getNit(), sede.getId(), caja.getFechaApertura(), FechaColombiaUtils.ahora()).get(0);
+        assertFalse(pago.editable());
+
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
+                () -> gastos.eliminar(admin, otraSede.getId(), pago.id(), pago.version())).getStatusCode());
+        when(acceso.tieneAccesoASede(admin, otraSede.getId())).thenReturn(true);
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
+                () -> gastos.eliminar(admin, otraSede.getId(), pago.id(), pago.version())).getStatusCode());
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
+                () -> gastos.eliminar(admin, sede.getId(), pago.id(), pago.version())).getStatusCode());
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
+                () -> gastos.editar(admin, sede.getId(), pago.id(),
+                        new GastoDiarioEditarDTO("Pago", 1000.0, ModoPago.EFECTIVO, pago.version()))).getStatusCode());
+        assertEquals(1, cantidad("SELECT count(*) FROM gasto_diario WHERE sede_id = ? AND pago_compra_id IS NOT NULL"));
+        assertEquals(0, cantidad("SELECT count(*) FROM correccion_gasto_diario WHERE sede_id = ?"));
     }
 
     private CompraDTO compra(String factura, String modo, int pago, Boolean desdeCaja) {

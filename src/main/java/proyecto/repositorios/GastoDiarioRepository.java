@@ -1,6 +1,8 @@
 package proyecto.repositorios;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -10,9 +12,14 @@ import proyecto.entidades.ModoPago;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface GastoDiarioRepository extends JpaRepository<GastoDiario, Long> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT g FROM GastoDiario g WHERE g.id = :id AND g.sede.id = :sedeId")
+    Optional<GastoDiario> bloquearPorIdYSede(@Param("id") Long id, @Param("sedeId") Long sedeId);
 
     @Query("""
             SELECT COALESCE(SUM(g.valor), 0)

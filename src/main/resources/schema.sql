@@ -700,3 +700,24 @@ ALTER TABLE gasto_diario ADD COLUMN IF NOT EXISTS pago_compra_id BIGINT REFERENC
 ALTER TABLE gasto_diario ADD COLUMN IF NOT EXISTS caja_turno_id BIGINT REFERENCES caja_turno(id);
 CREATE UNIQUE INDEX IF NOT EXISTS uk_gasto_diario_pago_compra ON gasto_diario(pago_compra_id);
 CREATE INDEX IF NOT EXISTS idx_gasto_diario_caja_turno ON gasto_diario(caja_turno_id);
+
+ALTER TABLE gasto_diario ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS correccion_gasto_diario (
+    id BIGSERIAL PRIMARY KEY,
+    gasto_id BIGINT NOT NULL,
+    sede_id BIGINT NOT NULL,
+    administrador_id INTEGER NOT NULL,
+    administrador_registro_id INTEGER,
+    vendedor_registro_id INTEGER,
+    fecha_gasto TIMESTAMP NOT NULL,
+    fecha_correccion TIMESTAMP NOT NULL,
+    accion VARCHAR(20) NOT NULL,
+    descripcion_anterior VARCHAR(255) NOT NULL,
+    valor_anterior DOUBLE PRECISION NOT NULL,
+    modo_pago_anterior VARCHAR(20) NOT NULL,
+    descripcion_nueva VARCHAR(255),
+    valor_nuevo DOUBLE PRECISION,
+    modo_pago_nuevo VARCHAR(20)
+);
+CREATE INDEX IF NOT EXISTS idx_correccion_gasto_diario_gasto ON correccion_gasto_diario(gasto_id);

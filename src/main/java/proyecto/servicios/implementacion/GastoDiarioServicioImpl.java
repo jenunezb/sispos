@@ -1,16 +1,25 @@
 package proyecto.servicios.implementacion;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import proyecto.dto.GastoDiarioCrearDTO;
+import proyecto.dto.GastoDiarioEditarDTO;
 import proyecto.dto.GastoDiarioResponseDTO;
 import proyecto.entidades.Administrador;
+import proyecto.entidades.CajaTurno;
+import proyecto.entidades.CorreccionGastoDiario;
 import proyecto.entidades.GastoDiario;
 import proyecto.entidades.ModoPago;
 import proyecto.entidades.Sede;
 import proyecto.entidades.Vendedor;
+import proyecto.repositorios.CajaTurnoRepository;
+import proyecto.repositorios.CorreccionGastoDiarioRepository;
 import proyecto.repositorios.GastoDiarioRepository;
 import proyecto.repositorios.SedeRepository;
+import proyecto.servicios.interfaces.CajaTurnoServicio;
 import proyecto.servicios.interfaces.GastoDiarioServicio;
 import proyecto.utils.FechaColombiaUtils;
 
@@ -23,6 +32,11 @@ public class GastoDiarioServicioImpl implements GastoDiarioServicio {
 
     private final GastoDiarioRepository gastoDiarioRepository;
     private final SedeRepository sedeRepository;
+    private final AdministradorAccesoService administradorAccesoService;
+    private final SuscripcionFeatureService suscripcionFeatureService;
+    private final CajaTurnoRepository cajaTurnoRepository;
+    private final CajaTurnoServicio cajaTurnoServicio;
+    private final CorreccionGastoDiarioRepository correccionGastoDiarioRepository;
 
     @Override
     public GastoDiarioResponseDTO crear(Administrador administrador, GastoDiarioCrearDTO dto) {
@@ -59,6 +73,72 @@ public class GastoDiarioServicioImpl implements GastoDiarioServicio {
     }
 
     @Override
+    @Transactional
+    public GastoDiarioResponseDTO editar(Administrador administrador, Long sedeId, Long gastoId, GastoDiarioEditarDTO dto) {
+        GastoDiario gasto = obtenerGastoEditable(administrador, sedeId, gastoId, dto.version());
+        validarModoPago(dto.modoPago());
+        if (!Double.isFinite(dto.valor()) || dto.valor() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El valor debe ser un número mayor a 0");
+        }
+
+        String descripcion = dto.descripcion().trim();
+        if (gasto.getDescripcion().equals(descripcion)
+                && gasto.getValor().equals(dto.valor()) && gasto.getModoPago() == dto.modoPago()) {
+            return mapToResponse(gasto);
+        }
+
+        double efectivoAnterior = gasto.getModoPago() == ModoPago.EFECTIVO ? gasto.getValor() : 0.0;
+        double efectivoNuevo = dto.modoPago() == ModoPago.EFECTIVO ? dto.valor() : 0.0;
+        List<CajaTurno> turnos = efectivoAnterior != efectivoNuevo ? bloquearTurnosDelGasto(gasto) : List.of();
+        var correccion = new CorreccionGastoDiario(gasto, administrador, CorreccionGastoDiario.Accion.EDICION);
+
+        gasto.setDescripcion(descripcion);
+        gasto.setValor(dto.valor());
+        gasto.setModoPago(dto.modoPago());
+        gastoDiarioRepository.flush();
+        correccion.registrarEdicion(gasto);
+        correccionGastoDiarioRepository.save(correccion);
+        turnos.forEach(cajaTurnoServicio::actualizarResumenCerrado);
+
+        return mapToResponse(gasto);
+    }
+
+    @Override
+    @Transactional
+    public void eliminar(Administrador administrador, Long sedeId, Long gastoId, long version) {
+        GastoDiario gasto = obtenerGastoEditable(administrador, sedeId, gastoId, version);
+        List<CajaTurno> turnos = gasto.getModoPago() == ModoPago.EFECTIVO ? bloquearTurnosDelGasto(gasto) : List.of();
+        correccionGastoDiarioRepository.save(
+                new CorreccionGastoDiario(gasto, administrador, CorreccionGastoDiario.Accion.ELIMINACION));
+        gastoDiarioRepository.delete(gasto);
+        gastoDiarioRepository.flush();
+        turnos.forEach(cajaTurnoServicio::actualizarResumenCerrado);
+    }
+
+    private GastoDiario obtenerGastoEditable(Administrador admin, Long sedeId, Long gastoId, long version) {
+        if (!administradorAccesoService.tieneAccesoASede(admin, sedeId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tiene permisos para acceder a esta sede");
+        }
+        suscripcionFeatureService.validarGastosHabilitados(sedeId);
+        GastoDiario gasto = gastoDiarioRepository.bloquearPorIdYSede(gastoId, sedeId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No se encontró el gasto en esta sede"));
+        if (gasto.getPagoCompra() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "El gasto está vinculado a un pago de compra");
+        }
+        if (gasto.getVersion() != version) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Otra persona modificó el gasto. Vuelve a abrirlo para aplicar tu cambio");
+        }
+        return gasto;
+    }
+
+    private List<CajaTurno> bloquearTurnosDelGasto(GastoDiario gasto) {
+        if (gasto.getCajaTurno() != null) {
+            return cajaTurnoRepository.bloquearPorId(gasto.getCajaTurno().getId()).stream().toList();
+        }
+        return cajaTurnoRepository.bloquearTurnosPorSedeYFecha(gasto.getSede().getId(), gasto.getFecha());
+    }
+
+    @Override
     public List<GastoDiarioResponseDTO> listar(Long empresaNit, Long sedeId, LocalDateTime desde, LocalDateTime hasta) {
         return gastoDiarioRepository.listarPorEmpresaYSedeEntreFechas(empresaNit, sedeId, desde, hasta)
                 .stream()
@@ -83,7 +163,9 @@ public class GastoDiarioServicioImpl implements GastoDiarioServicio {
                 administradorNombre,
                 gasto.getVendedor() != null ? gasto.getVendedor().getCodigo() : null,
                 vendedorNombre,
-                registradoPorRol
+                registradoPorRol,
+                gasto.getPagoCompra() == null,
+                gasto.getVersion()
         );
     }
 
