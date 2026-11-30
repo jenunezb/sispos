@@ -37,6 +37,12 @@ public class CompraController {
     public List<Map<String,Object>> proveedores(@RequestHeader("Authorization") String authorization,@RequestParam(required=false) Long empresaNit) {
         return service.listarProveedores(authorization,empresaNit);
     }
+    @GetMapping("/proveedores/{proveedorId}/articulos")
+    public List<ArticuloCompraDTO> buscarArticulos(@RequestHeader("Authorization") String authorization,
+        @PathVariable Long proveedorId, @RequestParam Long sedeId, @RequestParam String tipo,
+        @RequestParam String texto, @RequestParam(defaultValue = "false") boolean catalogoEmpresa) {
+        return service.buscarArticulos(authorization, sedeId, proveedorId, tipo, texto, catalogoEmpresa);
+    }
     @PostMapping("/proveedores")
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String,Object> crearProveedor(@RequestHeader("Authorization") String authorization,@RequestParam(required=false) Long empresaNit,@Valid @RequestBody ProveedorDTO dto) {

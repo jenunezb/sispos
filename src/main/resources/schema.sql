@@ -652,7 +652,7 @@ CREATE TABLE IF NOT EXISTS compra (
     empresa_id BIGINT NOT NULL REFERENCES empresa(nit),
     sede_id BIGINT NOT NULL REFERENCES sede(id),
     proveedor_id BIGINT NOT NULL REFERENCES proveedor(id),
-    numero_factura VARCHAR(80) NOT NULL,
+    numero_factura VARCHAR(80),
     fecha_factura DATE NOT NULL,
     fecha_recepcion TIMESTAMP NOT NULL,
     registrado_por VARCHAR(20) NOT NULL,
@@ -666,6 +666,7 @@ CREATE TABLE IF NOT EXISTS compra (
     observacion VARCHAR(500),
     CONSTRAINT uk_compra_factura_proveedor_sede UNIQUE(sede_id, proveedor_id, numero_factura)
 );
+ALTER TABLE compra ALTER COLUMN numero_factura DROP NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_compra_sede_fecha ON compra(sede_id,fecha_factura);
 CREATE INDEX IF NOT EXISTS idx_compra_proveedor_fecha ON compra(proveedor_id,fecha_factura);
 CREATE TABLE IF NOT EXISTS compra_detalle (

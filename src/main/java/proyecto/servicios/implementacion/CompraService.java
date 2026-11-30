@@ -3,6 +3,7 @@ package proyecto.servicios.implementacion;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jws;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import proyecto.dto.*;
@@ -11,6 +12,7 @@ import proyecto.repositorios.*;
 import proyecto.utils.FechaColombiaUtils;
 import proyecto.utils.JWTUtils;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -37,27 +39,41 @@ public class CompraService {
     private final GastoDiarioRepository gastos;
     private final SuscripcionFeatureService suscripcionFeatureService;
 
+    @Transactional(readOnly = true)
+    public List<ArticuloCompraDTO> buscarArticulos(String authorization, Long sedeId, Long proveedorId,
+                                                  String tipo, String texto, boolean catalogoEmpresa) {
+        Identidad actor = identidad(authorization);
+        Sede sede = sedes.findById(sedeId).orElseThrow(() -> new IllegalArgumentException("Sede no encontrada"));
+        validarAcceso(actor, sedeId);
+        validarProveedor(sede, proveedorId);
+
+        String termino = texto.strip();
+        if (termino.length() < 2) return List.of();
+        if (termino.length() > 160) throw new IllegalArgumentException("La búsqueda admite hasta 160 caracteres");
+        Long empresaNit = sede.getEmpresa().getNit();
+        PageRequest limite = PageRequest.of(0, 10);
+        return switch (tipo) {
+            case "MATERIA_PRIMA" -> materias.buscarParaCompra(empresaNit, proveedorId, termino, catalogoEmpresa, limite);
+            case "PRODUCTO" -> productos.buscarParaCompra(empresaNit, proveedorId, termino, catalogoEmpresa, limite);
+            default -> throw new IllegalArgumentException("Tipo de artículo inválido: use MATERIA_PRIMA o PRODUCTO");
+        };
+    }
+
     @Transactional
     public Map<String,Object> recibir(String authorization, CompraDTO dto) {
         Identidad actor = identidad(authorization);
         Sede sede = sedes.findByIdForUpdate(dto.sedeId()).orElseThrow(() -> new IllegalArgumentException("Sede no encontrada"));
         validarAcceso(actor, sede.getId());
-        if (sede.getEmpresa() == null) throw new IllegalArgumentException("La sede no tiene empresa asociada");
-        Proveedor proveedor = proveedores.findByIdAndEmpresaNitAndActivoTrue(dto.proveedorId(), sede.getEmpresa().getNit())
-                .orElseThrow(() -> new IllegalArgumentException("Proveedor no encontrado en la empresa de la sede"));
-        String numero = dto.numeroFactura().trim();
-        if (compras.existsBySedeIdAndProveedorIdAndNumeroFacturaIgnoreCase(sede.getId(), proveedor.getId(), numero))
+        Proveedor proveedor = validarProveedor(sede, dto.proveedorId());
+        String numero = dto.numeroFactura() == null || dto.numeroFactura().isBlank() ? null : dto.numeroFactura().strip();
+        if (numero != null && compras.existsBySedeIdAndProveedorIdAndNumeroFacturaIgnoreCase(sede.getId(), proveedor.getId(), numero))
             throw new IllegalArgumentException("Ya existe una compra con esa factura para este proveedor y sede");
         String condicion = dto.condicionPago().trim().toUpperCase(Locale.ROOT);
         if (!Set.of("CONTADO", "CREDITO").contains(condicion)) throw new IllegalArgumentException("La condición de pago debe ser CONTADO o CREDITO");
-        BigDecimal total = BigDecimal.ZERO;
-        for (CompraDTO.Linea l : dto.items()) {
-            validarLinea(l);
-            total = total.add(l.cantidad().multiply(l.costoUnitario()).setScale(2, java.math.RoundingMode.HALF_UP));
-        }
-        total = total.setScale(2, java.math.RoundingMode.HALF_UP);
+        List<LineaValorizada> lineas = dto.items().stream().map(this::valorizarLinea).toList();
+        BigDecimal total = lineas.stream().map(LineaValorizada::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
         if(total.signum() <= 0) throw new IllegalArgumentException("El total de la compra debe ser mayor que cero");
-        BigDecimal inicial = dto.pagoInicial().setScale(2, java.math.RoundingMode.HALF_UP);
+        BigDecimal inicial = dto.pagoInicial().setScale(2, RoundingMode.HALF_UP);
         if (inicial.compareTo(total) > 0) throw new IllegalArgumentException("El pago inicial no puede superar el total de la compra");
         if (condicion.equals("CONTADO") && inicial.compareTo(total) != 0) throw new IllegalArgumentException("Una compra de contado debe quedar pagada en su totalidad");
         if (condicion.equals("CREDITO") && inicial.compareTo(total) < 0 && dto.fechaVencimiento() == null)
@@ -74,10 +90,11 @@ public class CompraService {
         c.setObservacion(dto.observacion() == null ? null : dto.observacion().trim());
         c = compras.saveAndFlush(c);
 
-        for (CompraDTO.Linea l : dto.items()) {
-            BigDecimal subtotal = l.cantidad().multiply(l.costoUnitario()).setScale(2, java.math.RoundingMode.HALF_UP);
+        String referenciaMovimiento = "Compra #" + c.getId() + (numero == null ? "" : " / factura " + numero);
+        for (LineaValorizada linea : lineas) {
+            CompraDTO.Linea l = linea.datos();
             CompraDetalle d = new CompraDetalle(); d.setCompra(c); d.setTipoItem(l.tipo().trim().toUpperCase(Locale.ROOT));
-            d.setCantidad(l.cantidad()); d.setCostoUnitario(l.costoUnitario()); d.setSubtotal(subtotal);
+            d.setCantidad(l.cantidad()); d.setCostoUnitario(linea.costoUnitario()); d.setSubtotal(linea.subtotal());
             d.setPresentacion(l.presentacion()); d.setContenidoPresentacion(l.contenidoPresentacion());
             if (d.getTipoItem().equals("MATERIA_PRIMA")) {
                 MateriaPrima mp = materias.findById(l.materiaPrimaId()).orElseThrow(() -> new IllegalArgumentException("Materia prima no encontrada"));
@@ -88,11 +105,13 @@ public class CompraService {
                     MateriaPrimaSede m = new MateriaPrimaSede(); m.setMateriaPrima(mp); m.setSede(sede); m.setActiva(true); m.setCantidadActualMl(0); m.setMlPorVaso(0); return m;
                 });
                 double anteriorTotal = stocksMateria.sumarStockMateriaPrima(mp.getCodigo());
-                double cantidad = l.cantidad().doubleValue(), costo = l.costoUnitario().doubleValue();
+                double cantidad = l.cantidad().doubleValue();
                 double anteriorCosto = mp.getCostoUnitario() == null ? 0 : mp.getCostoUnitario();
-                double promedio = anteriorTotal > 0 && anteriorCosto > 0 ? ((anteriorTotal * anteriorCosto) + (cantidad * costo)) / (anteriorTotal + cantidad) : costo;
+                double promedio = anteriorTotal > 0 && anteriorCosto > 0
+                        ? (anteriorTotal * anteriorCosto + linea.importe().doubleValue()) / (anteriorTotal + cantidad)
+                        : linea.importe().doubleValue() / cantidad;
                 mp.setCostoUnitario(promedio); materias.save(mp);
-                stock.cambiarStock(stock.getCantidadActualMl() + cantidad, "ENTRADA", null, "Compra #" + c.getId() + " / factura " + numero);
+                stock.cambiarStock(stock.getCantidadActualMl() + cantidad, "ENTRADA", null, referenciaMovimiento);
                 stock.getMovimientos().get(stock.getMovimientos().size()-1).setCompraId(c.getId());
                 stocksMateria.save(stock);
             } else {
@@ -111,11 +130,12 @@ public class CompraService {
                 BigDecimal anterior = p.getCostoCompraPromedio() == null ? BigDecimal.ZERO : p.getCostoCompraPromedio();
                 int anteriorStock = stock.getStockActual();
                 BigDecimal promedio = anteriorStock > 0 && anterior.signum() > 0
-                        ? anterior.multiply(BigDecimal.valueOf(anteriorStock)).add(l.costoUnitario().multiply(BigDecimal.valueOf(cantidad))).divide(BigDecimal.valueOf(anteriorStock + cantidad), 4, java.math.RoundingMode.HALF_UP)
-                        : l.costoUnitario().setScale(4, java.math.RoundingMode.HALF_UP);
+                        ? anterior.multiply(BigDecimal.valueOf(anteriorStock)).add(linea.importe())
+                                .divide(BigDecimal.valueOf((long) anteriorStock + cantidad), 4, RoundingMode.HALF_UP)
+                        : linea.costoUnitario().setScale(4, RoundingMode.HALF_UP);
                 p.setCostoCompraPromedio(promedio); productos.save(p);
                 stock.setEntradas(stock.getEntradas() + cantidad);
-                stock.cambiarStock(stock.getStockActual() + cantidad, "ENTRADA", "Compra #" + c.getId() + " / factura " + numero);
+                stock.cambiarStock(stock.getStockActual() + cantidad, "ENTRADA", referenciaMovimiento);
                 stock.getMovimientosStock().get(stock.getMovimientosStock().size()-1).setCompraId(c.getId());
                 stocksProducto.save(stock);
             }
@@ -219,7 +239,9 @@ public class CompraService {
         gasto.setSede(compra.getSede());
         gasto.setCajaTurno(salida.caja());
         gasto.setPagoCompra(guardado);
-        gasto.setDescripcion("Pago a proveedor · Factura " + compra.getNumeroFactura());
+        String referenciaCompra = compra.getNumeroFactura() == null ? "Compra #" + compra.getId()
+                : "Factura " + compra.getNumeroFactura();
+        gasto.setDescripcion("Pago a proveedor · " + referenciaCompra);
         gasto.setValor(salida.monto().doubleValue());
         gasto.setModoPago(ModoPago.EFECTIVO);
         gasto.setFecha(salida.fecha());
@@ -256,12 +278,26 @@ public class CompraService {
         return proveedorMap(proveedores.save(p));
     }
 
-    private void validarLinea(CompraDTO.Linea l) {
+    private Proveedor validarProveedor(Sede sede, Long proveedorId) {
+        if (sede.getEmpresa() == null) throw new IllegalArgumentException("La sede no tiene empresa asociada");
+        return proveedores.findByIdAndEmpresaNitAndActivoTrue(proveedorId, sede.getEmpresa().getNit())
+                .orElseThrow(() -> new IllegalArgumentException("Proveedor no encontrado en la empresa de la sede"));
+    }
+
+    private LineaValorizada valorizarLinea(CompraDTO.Linea l) {
         String tipo=l.tipo().trim().toUpperCase(Locale.ROOT);
         if (tipo.equals("MATERIA_PRIMA")) { if(l.materiaPrimaId()==null || l.productoId()!=null || l.unidadBase()==null) throw new IllegalArgumentException("La línea de materia prima requiere materiaPrimaId y unidadBase"); }
         else if (tipo.equals("PRODUCTO")) { if(l.productoId()==null || l.materiaPrimaId()!=null) throw new IllegalArgumentException("La línea de producto requiere productoId"); }
         else throw new IllegalArgumentException("Tipo de artículo inválido: use MATERIA_PRIMA o PRODUCTO");
-        if(l.cantidad().signum()<=0 || l.costoUnitario().signum()<0) throw new IllegalArgumentException("Cantidad o costo inválido");
+        BigDecimal totalLinea = l.totalLinea();
+        BigDecimal costoUnitario = l.costoUnitario();
+        if ((totalLinea == null) == (costoUnitario == null)) {
+            throw new IllegalArgumentException("Indique el total de la línea o el costo unitario");
+        }
+        BigDecimal importe = totalLinea != null ? totalLinea : l.cantidad().multiply(costoUnitario);
+        if (l.cantidad().signum() <= 0 || importe.signum() < 0) throw new IllegalArgumentException("Cantidad o costo inválido");
+        if (totalLinea != null) costoUnitario = importe.divide(l.cantidad(), 4, RoundingMode.HALF_UP);
+        return new LineaValorizada(l, importe, importe.setScale(2, RoundingMode.HALF_UP), costoUnitario);
     }
     private String modoPago(String modo, boolean tienePago) { if(!tienePago) return null; if(modo==null || !Set.of("EFECTIVO","TRANSFERENCIA","MIXTO").contains(modo.toUpperCase(Locale.ROOT))) throw new IllegalArgumentException("Indique un medio de pago válido"); return modo.toUpperCase(Locale.ROOT); }
     private Identidad identidad(String auth) { Jws<Claims> claims=jwt.parseJwt(auth.replace("Bearer ","")); String rol=String.valueOf(claims.getBody().get("rol")); String correo=claims.getBody().getSubject();
@@ -273,5 +309,6 @@ public class CompraService {
         m.put("items",detalles.findByCompraId(c.getId()).stream().map(d->{Map<String,Object> x=new LinkedHashMap<>();x.put("tipo",d.getTipoItem());x.put("itemId",d.getTipoItem().equals("MATERIA_PRIMA")?d.getMateriaPrima().getCodigo():d.getProducto().getCodigo());x.put("nombre",d.getNombreItem());x.put("unidad",d.getUnidadBase());x.put("cantidad",d.getCantidad());x.put("costoUnitario",d.getCostoUnitario());x.put("subtotal",d.getSubtotal());x.put("presentacion",d.getPresentacion());x.put("contenidoPresentacion",d.getContenidoPresentacion());return x;}).toList());
         m.put("pagos",pagos.findByCompraIdOrderByFechaAscIdAsc(c.getId()).stream().map(p->Map.of("fecha",p.getFecha(),"monto",p.getMonto(),"modoPago",p.getModoPago(),"referencia",Objects.toString(p.getReferencia(),""))).toList()); return m; }
     private record Identidad(String rol, Long id) {}
+    private record LineaValorizada(CompraDTO.Linea datos, BigDecimal importe, BigDecimal subtotal, BigDecimal costoUnitario) {}
     private record SalidaCaja(CajaTurno caja, BigDecimal monto, LocalDateTime fecha) {}
 }

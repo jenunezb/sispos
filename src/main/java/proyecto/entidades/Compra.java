@@ -17,7 +17,7 @@ public class Compra {
     @ManyToOne(optional = false) @JoinColumn(name = "empresa_id", nullable = false) private Empresa empresa;
     @ManyToOne(optional = false) @JoinColumn(name = "sede_id", nullable = false) private Sede sede;
     @ManyToOne(optional = false) @JoinColumn(name = "proveedor_id", nullable = false) private Proveedor proveedor;
-    @Column(name = "numero_factura", nullable = false, length = 80) private String numeroFactura;
+    @Column(name = "numero_factura", length = 80) private String numeroFactura;
     @Column(name = "fecha_factura", nullable = false) private LocalDate fechaFactura;
     @Column(name = "fecha_recepcion", nullable = false) private LocalDateTime fechaRecepcion;
     @Column(name = "registrado_por", nullable = false, length = 20) private String registradoPor;

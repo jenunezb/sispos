@@ -26,6 +26,7 @@ import proyecto.entidades.Administrador;
 import proyecto.entidades.CajaTurno;
 import proyecto.entidades.Empresa;
 import proyecto.entidades.EstadoCaja;
+import proyecto.entidades.MateriaPrima;
 import proyecto.entidades.ModoPago;
 import proyecto.entidades.Producto;
 import proyecto.entidades.Proveedor;
@@ -45,6 +46,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -276,9 +278,69 @@ class CompraCajaPersistenceTest {
         assertEquals(0, cantidad("SELECT count(*) FROM correccion_gasto_diario WHERE sede_id = ?"));
     }
 
+    @Test
+    void registraVariasComprasSinFacturaYConservaElTotalExactoDeLaLinea() {
+        BigDecimal importe = new BigDecimal("100.01");
+        var linea = new CompraDTO.Linea("PRODUCTO", null, producto.getCodigo(), new BigDecimal("3000"),
+                null, "UNIDAD", "Unidad", BigDecimal.ONE, importe);
+        LocalDate hoy = FechaColombiaUtils.hoy();
+        var primera = new CompraDTO(sede.getId(), proveedor.getId(), null, hoy, "CONTADO",
+                "EFECTIVO", null, importe, null, null, List.of(linea), true, null);
+        var guardada = compras.recibir(VENDEDOR, primera);
+        assertEquals(importe, guardada.get("total"));
+        assertEquals(importe, guardada.get("totalPagado"));
+        assertNull(guardada.get("numeroFactura"));
+        assertEquals("Pago a proveedor · Compra #" + guardada.get("id"), jdbc.queryForObject(
+                "SELECT descripcion FROM gasto_diario WHERE sede_id = ?", String.class, sede.getId()));
+
+        compras.recibir(ADMIN, compra("   ", null, 0, null));
+        assertEquals(2, cantidad("SELECT count(*) FROM compra WHERE sede_id = ? AND numero_factura IS NULL"));
+        assertEquals(1, cantidad("SELECT count(*) FROM inventario WHERE sede_id = ? AND stock_actual = 3001"));
+        assertEquals(importe, jdbc.queryForObject("SELECT subtotal FROM compra_detalle WHERE compra_id = ?",
+                BigDecimal.class, guardada.get("id")));
+        compras.recibir(ADMIN, compra(" FE-10 ", null, 0, null));
+        assertThrows(IllegalArgumentException.class, () -> compras.recibir(ADMIN, compra("fe-10", null, 0, null)));
+    }
+
+    @Test
+    void sugiereArticulosDelProveedorDespuesDeRecibirLaCompra() {
+        MateriaPrima materia = new MateriaPrima();
+        materia.setNombre("Harina integral");
+        materia.setUnidadBase("GRAMO");
+        materia.setEmpresa(empresa);
+        Proveedor otroProveedor = new Proveedor();
+        otroProveedor.setNombre("Otro proveedor");
+        otroProveedor.setEmpresa(empresa);
+        new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+            em.persist(materia);
+            em.persist(otroProveedor);
+        });
+
+        assertTrue(compras.buscarArticulos(VENDEDOR, sede.getId(), proveedor.getId(), "PRODUCTO", "pr", false).isEmpty());
+        var productoNuevo = compras.buscarArticulos(VENDEDOR, sede.getId(), proveedor.getId(), "PRODUCTO", "PR", true);
+        assertEquals(List.of(producto.getCodigo()), productoNuevo.stream().map(a -> a.id()).toList());
+        assertTrue(compras.buscarArticulos(VENDEDOR, sede.getId(), proveedor.getId(), "PRODUCTO", "p", true).isEmpty());
+
+        var linea = new CompraDTO.Linea("MATERIA_PRIMA", materia.getCodigo(), null, new BigDecimal("9000"),
+                null, "GRAMO", "Bolsa", new BigDecimal("3000"), new BigDecimal("18.05"));
+        LocalDate hoy = FechaColombiaUtils.hoy();
+        var recepcion = new CompraDTO(sede.getId(), proveedor.getId(), null, hoy, "CREDITO",
+                null, hoy.plusDays(7), BigDecimal.ZERO, null, null,
+                List.of(compra(null, null, 0, null).items().get(0), linea), null, null);
+        assertEquals(new BigDecimal("50018.05"), compras.recibir(VENDEDOR, recepcion).get("total"));
+
+        assertEquals(productoNuevo, compras.buscarArticulos(ADMIN, sede.getId(), proveedor.getId(), "PRODUCTO", "pr", false));
+        var materias = compras.buscarArticulos(ADMIN, otraSede.getId(), proveedor.getId(), "MATERIA_PRIMA", "arina", false);
+        assertEquals(List.of(materia.getCodigo()), materias.stream().map(a -> a.id()).toList());
+        assertEquals("GRAMO", materias.get(0).unidadBase());
+        assertTrue(compras.buscarArticulos(ADMIN, sede.getId(), otroProveedor.getId(), "MATERIA_PRIMA", "arina", false).isEmpty());
+        assertThrows(IllegalArgumentException.class,
+                () -> compras.buscarArticulos(VENDEDOR, otraSede.getId(), proveedor.getId(), "PRODUCTO", "pr", true));
+    }
+
     private CompraDTO compra(String factura, String modo, int pago, Boolean desdeCaja) {
         var linea = new CompraDTO.Linea("PRODUCTO", null, producto.getCodigo(), BigDecimal.ONE,
-                BigDecimal.valueOf(50000), "UNIDAD", "Unidad", BigDecimal.ONE);
+                BigDecimal.valueOf(50000), "UNIDAD", "Unidad", BigDecimal.ONE, null);
         LocalDate hoy = FechaColombiaUtils.hoy();
         return new CompraDTO(sede.getId(), proveedor.getId(), factura, hoy,
                 pago == 0 ? "CREDITO" : "CONTADO", modo, pago == 0 ? hoy.plusDays(7) : null,
