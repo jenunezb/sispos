@@ -7,6 +7,7 @@ import lombok.AllArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -454,6 +455,7 @@ public class AdministradorController {
     }
 
     @GetMapping("/sistema/empresas")
+    @Transactional(readOnly = true)
     public ResponseEntity<MensajeDTO<List<EmpresaResumenDTO>>> listarEmpresasSistema(
             @RequestHeader("Authorization") String authorization
     ) {
@@ -515,7 +517,7 @@ public class AdministradorController {
     }
 
     @GetMapping("/sistema/ventas")
-    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    @Transactional(readOnly = true)
     public ResponseEntity<MensajeDTO<List<VentaSeguimientoDTO>>> listarVentasSistema(
             @RequestHeader("Authorization") String authorization,
             @RequestParam(required = false) Long empresaNit,
