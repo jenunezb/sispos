@@ -33,7 +33,8 @@ public class MeseroPedidoService {
     @Transactional(readOnly = true)
     public List<MeseroDTO.Producto> listarProductos(Mesero mesero) {
         return inventario.listarPorSede(mesero.getSede().getId()).stream()
-                .map(p -> new MeseroDTO.Producto(p.productoId(), p.productoNombre(), p.precioVenta()))
+                .map(p -> new MeseroDTO.Producto(p.productoId(), p.productoNombre(), p.precioVenta(),
+                        p.codigoBarras(), p.stockActual(), p.controlaStock()))
                 .toList();
     }
 

@@ -36,7 +36,8 @@ public final class MeseroDTO {
 
     public record Sesion(String token, String nombre, String sede, boolean cocinaHabilitada) {}
 
-    public record Producto(Long id, String nombre, Double precio) {}
+    public record Producto(Long id, String nombre, Double precio, String codigoBarras,
+                           Integer stockActual, Boolean controlaStock) {}
 
     public record Renglon(String nombre, Integer cantidad, Double total) {}
 

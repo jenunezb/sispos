@@ -98,7 +98,10 @@ class MeseroIntegrationTest {
         enviar(get("/api/mesero/mesas"), token, null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.respuesta.length()").value(1)).andExpect(jsonPath("$.respuesta[0].id").value(2));
         enviar(get("/api/mesero/productos"), token, null).andExpect(status().isOk())
-                .andExpect(jsonPath("$.respuesta.length()").value(1)).andExpect(jsonPath("$.respuesta[0].id").value(cafe));
+                .andExpect(jsonPath("$.respuesta.length()").value(1)).andExpect(jsonPath("$.respuesta[0].id").value(cafe))
+                .andExpect(jsonPath("$.respuesta[0].codigoBarras").value("001234"))
+                .andExpect(jsonPath("$.respuesta[0].stockActual").value(10))
+                .andExpect(jsonPath("$.respuesta[0].controlaStock").value(true));
         enviar(post("/api/ventas"), token, "{}").andExpect(status().isForbidden());
         enviar(get("/api/administrador/cajas"), token, null).andExpect(status().isForbidden());
         enviar(get("/api/inventarios/sede/" + otraSede.getId()), token, null).andExpect(status().isForbidden());
@@ -188,11 +191,13 @@ class MeseroIntegrationTest {
         Producto producto = new Producto();
         producto.setNombre(nombre);
         producto.setPrecioVenta(3000D);
+        producto.setCodigoBarras("001234");
         producto.setEmpresa(administrada.getEmpresa());
         em.persist(producto);
         Inventario inventario = new Inventario();
         inventario.setSede(administrada);
         inventario.setProducto(producto);
+        inventario.setStockActual(10);
         em.persist(inventario);
         return producto.getCodigo();
     }
