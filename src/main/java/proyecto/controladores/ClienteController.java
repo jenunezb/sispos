@@ -31,4 +31,31 @@ public class ClienteController {
                                            @Valid @RequestBody ClienteActualizarDTO dto) {
         return new MensajeDTO<>(false, clienteServicio.actualizar(authorization, id, dto));
     }
+
+    @GetMapping("/{id}/precios")
+    public MensajeDTO<List<PrecioClienteDTO>> listarPrecios(
+            @RequestHeader("Authorization") String authorization,
+            @PathVariable Long id
+    ) {
+        return new MensajeDTO<>(false, clienteServicio.listarPrecios(authorization, id));
+    }
+
+    @PutMapping("/{id}/precios")
+    public MensajeDTO<PrecioClienteDTO> guardarPrecio(
+            @RequestHeader("Authorization") String authorization,
+            @PathVariable Long id,
+            @Valid @RequestBody PrecioClienteRequestDTO dto
+    ) {
+        return new MensajeDTO<>(false, clienteServicio.guardarPrecio(authorization, id, dto));
+    }
+
+    @DeleteMapping("/{id}/precios/{productoId}")
+    public MensajeDTO<String> quitarPrecio(
+            @RequestHeader("Authorization") String authorization,
+            @PathVariable Long id,
+            @PathVariable Long productoId
+    ) {
+        clienteServicio.quitarPrecio(authorization, id, productoId);
+        return new MensajeDTO<>(false, "Se restauro el precio normal del producto para el cliente");
+    }
 }
