@@ -15,6 +15,7 @@ import proyecto.entidades.Empresa;
 import proyecto.entidades.Sede;
 import proyecto.servicios.implementacion.AdministradorAccesoService;
 import proyecto.servicios.implementacion.ConfiguracionCocinaSedeService;
+import proyecto.servicios.implementacion.VentaAnulacionPinService;
 import proyecto.servicios.interfaces.AdministradorServicio;
 import proyecto.servicios.interfaces.InformeInventarioDiaService;
 import proyecto.servicios.interfaces.ProductoServicio;
@@ -37,7 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 }, showSql = false)
 @Import({AdministradorController.class, AdministradorAccesoService.class, JWTUtils.class})
 @MockBean({AdministradorServicio.class, ConfiguracionCocinaSedeService.class, ProductoServicio.class,
-        VendedorServicio.class, InformeInventarioDiaService.class, VentaServicio.class})
+        VendedorServicio.class, InformeInventarioDiaService.class, VentaServicio.class,
+        VentaAnulacionPinService.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class EmpresasSistemaIntegrationTest {
     @Autowired AdministradorController controller;
