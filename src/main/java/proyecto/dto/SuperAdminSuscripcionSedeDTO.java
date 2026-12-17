@@ -23,6 +23,7 @@ public record SuperAdminSuscripcionSedeDTO(
         Long diasRestantes,
         Boolean activa,
         String observacion,
-        List<SuperAdminPagoSuscripcionDTO> pagos
+        List<SuperAdminPagoSuscripcionDTO> pagos,
+        List<SuperAdminAjusteVencimientoDTO> ajustesVencimiento
 ) {
 }

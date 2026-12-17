@@ -50,6 +50,16 @@ public class SuperAdminSuscripcionController {
         return ResponseEntity.ok(new MensajeDTO<>(false, superAdminSuscripcionServicio.configurarSuscripcion(dto)));
     }
 
+    @PatchMapping("/sedes/{sedeId}/vencimiento")
+    public ResponseEntity<MensajeDTO<SuperAdminSuscripcionSedeDTO>> cambiarVencimiento(
+            @RequestHeader("Authorization") String authorization,
+            @PathVariable Long sedeId,
+            @RequestBody SuperAdminCambiarVencimientoDTO dto
+    ) {
+        String correo = validarSuperAdmin(authorization);
+        return ResponseEntity.ok(new MensajeDTO<>(false, superAdminSuscripcionServicio.cambiarVencimiento(sedeId, dto, correo)));
+    }
+
     @PostMapping("/pagos")
     public ResponseEntity<MensajeDTO<SuperAdminPagoSuscripcionDTO>> registrarPago(
             @RequestHeader("Authorization") String authorization,

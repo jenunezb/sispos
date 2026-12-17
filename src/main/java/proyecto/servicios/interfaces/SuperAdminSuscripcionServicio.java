@@ -1,5 +1,6 @@
 package proyecto.servicios.interfaces;
 
+import proyecto.dto.SuperAdminCambiarVencimientoDTO;
 import proyecto.dto.SuperAdminConfigurarSuscripcionDTO;
 import proyecto.dto.SuperAdminPagoSuscripcionDTO;
 import proyecto.dto.SuperAdminRegistrarPagoSuscripcionDTO;
@@ -10,6 +11,8 @@ import java.util.List;
 public interface SuperAdminSuscripcionServicio {
 
     SuperAdminSuscripcionSedeDTO configurarSuscripcion(SuperAdminConfigurarSuscripcionDTO dto);
+
+    SuperAdminSuscripcionSedeDTO cambiarVencimiento(Long sedeId, SuperAdminCambiarVencimientoDTO dto, String correo);
 
     SuperAdminPagoSuscripcionDTO registrarPago(SuperAdminRegistrarPagoSuscripcionDTO dto, String correoRegistrador);
 

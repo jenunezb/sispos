@@ -3,16 +3,20 @@ package proyecto.servicios.implementacion;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import proyecto.dto.SuperAdminAjusteVencimientoDTO;
+import proyecto.dto.SuperAdminCambiarVencimientoDTO;
 import proyecto.dto.SuperAdminConfigurarSuscripcionDTO;
 import proyecto.dto.SuperAdminPagoSuscripcionDTO;
 import proyecto.dto.SuperAdminRegistrarPagoSuscripcionDTO;
 import proyecto.dto.SuperAdminSuscripcionSedeDTO;
+import proyecto.entidades.AjusteVencimientoSuscripcionSede;
 import proyecto.entidades.EstadoSuscripcionSede;
 import proyecto.entidades.PagoSuscripcionSede;
 import proyecto.entidades.PlanSuscripcionSede;
 import proyecto.entidades.Sede;
 import proyecto.entidades.SuscripcionSede;
 import proyecto.entidades.TipoCobroSuscripcion;
+import proyecto.repositorios.AjusteVencimientoSuscripcionSedeRepository;
 import proyecto.repositorios.PagoSuscripcionSedeRepository;
 import proyecto.repositorios.SedeRepository;
 import proyecto.repositorios.SuscripcionSedeRepository;
@@ -31,6 +35,7 @@ public class SuperAdminSuscripcionServicioImpl implements SuperAdminSuscripcionS
     private static final long DIAS_POR_VENCER = 5;
 
     private final SuscripcionSedeRepository suscripcionSedeRepository;
+    private final AjusteVencimientoSuscripcionSedeRepository ajusteVencimientoRepository;
     private final PagoSuscripcionSedeRepository pagoSuscripcionSedeRepository;
     private final SedeRepository sedeRepository;
     private final SuscripcionFeatureService suscripcionFeatureService;
@@ -45,7 +50,7 @@ public class SuperAdminSuscripcionServicioImpl implements SuperAdminSuscripcionS
         Sede sede = sedeRepository.findById(dto.sedeId())
                 .orElseThrow(() -> new RuntimeException("Sede no encontrada"));
 
-        SuscripcionSede suscripcion = suscripcionSedeRepository.findBySedeId(dto.sedeId())
+        SuscripcionSede suscripcion = suscripcionSedeRepository.buscarParaActualizar(dto.sedeId())
                 .orElseGet(SuscripcionSede::new);
 
         if (suscripcion.getId() == null) {
@@ -76,12 +81,38 @@ public class SuperAdminSuscripcionServicioImpl implements SuperAdminSuscripcionS
 
     @Override
     @Transactional
+    public SuperAdminSuscripcionSedeDTO cambiarVencimiento(Long sedeId, SuperAdminCambiarVencimientoDTO dto, String correo) {
+        LocalDate nuevaFecha = dto.fechaProximoVencimiento();
+        if (nuevaFecha == null) {
+            throw new IllegalArgumentException("La nueva fecha de vencimiento es obligatoria.");
+        }
+        if (dto.motivo() == null || dto.motivo().isBlank()) {
+            throw new IllegalArgumentException("El motivo del cambio es obligatorio.");
+        }
+        String motivo = dto.motivo().strip();
+        if (motivo.length() > 500) {
+            throw new IllegalArgumentException("El motivo puede tener hasta 500 caracteres.");
+        }
+
+        SuscripcionSede suscripcion = suscripcionSedeRepository.buscarParaActualizar(sedeId)
+                .orElseThrow(() -> new IllegalArgumentException("La sede no tiene una suscripción configurada."));
+
+        if (!nuevaFecha.equals(suscripcion.getFechaProximoVencimiento())) {
+            ajusteVencimientoRepository.save(new AjusteVencimientoSuscripcionSede(suscripcion, nuevaFecha, motivo, correo));
+            suscripcion.setFechaProximoVencimiento(nuevaFecha);
+            actualizarEstado(suscripcion);
+        }
+        return mapSuscripcion(suscripcion, true);
+    }
+
+    @Override
+    @Transactional
     public SuperAdminPagoSuscripcionDTO registrarPago(SuperAdminRegistrarPagoSuscripcionDTO dto, String correoRegistrador) {
         if (dto.sedeId() == null) {
             throw new RuntimeException("La sede es obligatoria");
         }
 
-        SuscripcionSede suscripcion = suscripcionSedeRepository.findBySedeId(dto.sedeId())
+        SuscripcionSede suscripcion = suscripcionSedeRepository.buscarParaActualizar(dto.sedeId())
                 .orElseThrow(() -> new RuntimeException("La sede no tiene suscripcion configurada"));
 
         if (!Boolean.TRUE.equals(suscripcion.getActiva())) {
@@ -238,7 +269,7 @@ public class SuperAdminSuscripcionServicioImpl implements SuperAdminSuscripcionS
                 : base.plusMonths(1);
     }
 
-    private SuperAdminSuscripcionSedeDTO mapSuscripcion(SuscripcionSede suscripcion, boolean incluirPagos) {
+    private SuperAdminSuscripcionSedeDTO mapSuscripcion(SuscripcionSede suscripcion, boolean incluirDetalle) {
         EstadoSuscripcionSede estado = calcularEstado(suscripcion);
         Long diasRestantes = calcularDiasRestantes(suscripcion.getFechaProximoVencimiento());
 
@@ -262,13 +293,14 @@ public class SuperAdminSuscripcionServicioImpl implements SuperAdminSuscripcionS
                 diasRestantes,
                 suscripcion.getActiva(),
                 suscripcion.getObservacion(),
-                incluirPagos
+                incluirDetalle
                         ? suscripcion.getPagos().stream()
                         .sorted(Comparator.comparing(PagoSuscripcionSede::getFechaPago).reversed()
                                 .thenComparing(PagoSuscripcionSede::getId, Comparator.reverseOrder()))
                         .map(this::mapPago)
                         .toList()
-                        : List.of()
+                        : List.of(),
+                incluirDetalle ? listarAjustesVencimiento(suscripcion.getId()) : List.of()
         );
     }
 
@@ -293,8 +325,16 @@ public class SuperAdminSuscripcionServicioImpl implements SuperAdminSuscripcionS
                 null,
                 false,
                 null,
+                List.of(),
                 List.of()
         );
+    }
+
+    private List<SuperAdminAjusteVencimientoDTO> listarAjustesVencimiento(Long suscripcionId) {
+        return ajusteVencimientoRepository.findBySuscripcionIdOrderByRegistradoEnDescIdDesc(suscripcionId).stream()
+                .map(ajuste -> new SuperAdminAjusteVencimientoDTO(ajuste.getFechaAnterior(), ajuste.getFechaNueva(),
+                        ajuste.getMotivo(), ajuste.getRegistradoPor(), ajuste.getRegistradoEn()))
+                .toList();
     }
 
     private EstadoSuscripcionSede calcularEstado(SuscripcionSede suscripcion) {

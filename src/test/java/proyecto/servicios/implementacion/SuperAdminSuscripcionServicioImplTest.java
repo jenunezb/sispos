@@ -57,7 +57,7 @@ class SuperAdminSuscripcionServicioImplTest {
         suscripcion.setPrecioMensual(110000D);
         suscripcion.setFechaProximoVencimiento(LocalDate.of(2026, 6, 20));
 
-        when(suscripcionSedeRepository.findBySedeId(11L)).thenReturn(Optional.of(suscripcion));
+        when(suscripcionSedeRepository.buscarParaActualizar(11L)).thenReturn(Optional.of(suscripcion));
         when(pagoSuscripcionSedeRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(suscripcionSedeRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -96,7 +96,7 @@ class SuperAdminSuscripcionServicioImplTest {
         suscripcion.setPrecioMensual(110000D);
         suscripcion.setFechaProximoVencimiento(LocalDate.of(2026, 6, 20));
 
-        when(suscripcionSedeRepository.findBySedeId(11L)).thenReturn(Optional.of(suscripcion));
+        when(suscripcionSedeRepository.buscarParaActualizar(11L)).thenReturn(Optional.of(suscripcion));
         when(pagoSuscripcionSedeRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(suscripcionSedeRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -131,7 +131,7 @@ class SuperAdminSuscripcionServicioImplTest {
         suscripcion.setPrecioAnual(1200000D);
         suscripcion.setFechaProximoVencimiento(LocalDate.of(2026, 6, 20));
 
-        when(suscripcionSedeRepository.findBySedeId(11L)).thenReturn(Optional.of(suscripcion));
+        when(suscripcionSedeRepository.buscarParaActualizar(11L)).thenReturn(Optional.of(suscripcion));
         when(pagoSuscripcionSedeRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(suscripcionSedeRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 

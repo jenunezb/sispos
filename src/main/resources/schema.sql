@@ -129,6 +129,19 @@ CREATE TABLE IF NOT EXISTS pago_suscripcion_sede (
     CONSTRAINT fk_pago_suscripcion_sede_sede FOREIGN KEY (sede_id) REFERENCES sede(id)
 );
 
+CREATE TABLE IF NOT EXISTS ajuste_vencimiento_suscripcion_sede (
+    id BIGSERIAL PRIMARY KEY,
+    suscripcion_id BIGINT NOT NULL REFERENCES suscripcion_sede(id) ON DELETE CASCADE,
+    fecha_anterior DATE,
+    fecha_nueva DATE NOT NULL,
+    motivo VARCHAR(500) NOT NULL,
+    registrado_por VARCHAR(255) NOT NULL,
+    registrado_en TIMESTAMP WITH TIME ZONE NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ajuste_vencimiento_suscripcion
+    ON ajuste_vencimiento_suscripcion_sede(suscripcion_id, registrado_en DESC, id DESC);
+
 CREATE TABLE IF NOT EXISTS mesero (
     id BIGSERIAL PRIMARY KEY,
     usuario VARCHAR(40) NOT NULL UNIQUE,
