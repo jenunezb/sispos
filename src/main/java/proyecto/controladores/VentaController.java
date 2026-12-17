@@ -9,6 +9,10 @@ import proyecto.dto.ComandaCocinaCrearDTO;
 import proyecto.dto.ComandaCocinaResponseDTO;
 import proyecto.dto.VentaRecuestDTO;
 import proyecto.dto.VentaResponseDTO;
+import proyecto.dto.VentaAnulacionPinDTO;
+import proyecto.dto.AdminPinValidacionResponseDTO;
+import proyecto.dto.MensajeDTO;
+import proyecto.servicios.implementacion.VentaAnulacionPinService;
 import proyecto.servicios.implementacion.VentaAccesoService;
 import proyecto.utils.JWTUtils;
 import proyecto.entidades.Venta;
@@ -27,6 +31,7 @@ public class VentaController {
     private final ComandaCocinaServicio comandaCocinaServicio;
     private final VentaAccesoService accesoService;
     private final JWTUtils jwtUtils;
+    private final VentaAnulacionPinService ventaAnulacionPinService;
 
     @PostMapping
     public ResponseEntity<VentaResponseDTO> crearVenta(
@@ -54,6 +59,20 @@ public class VentaController {
     ) {
         String correo = jwtUtils.parseJwt(authorization.replace("Bearer ", "")).getBody().getSubject();
         return ResponseEntity.ok(comandaCocinaServicio.crearComanda(correo, dto));
+    }
+
+    @PatchMapping("/{ventaId}/anular")
+    public ResponseEntity<AdminPinValidacionResponseDTO> anularVentaVendedor(
+            @RequestHeader("Authorization") String authorization,
+            @PathVariable Long ventaId,
+            @Valid @RequestBody VentaAnulacionPinDTO dto
+    ) {
+        AdminPinValidacionResponseDTO respuesta = ventaAnulacionPinService
+                .anularVentaDeVendedor(authorization, ventaId, dto.pin());
+        if (!respuesta.valido()) {
+            return ResponseEntity.badRequest().body(respuesta);
+        }
+        return ResponseEntity.ok(respuesta);
     }
 
     @GetMapping("/{ventaId}")

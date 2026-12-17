@@ -68,4 +68,13 @@ public class Sede {
 
     @Column(name = "admin_pin_bloqueado_hasta")
     private LocalDateTime adminPinBloqueadoHasta;
+
+    @Column(name = "venta_anulacion_pin_hash", length = 120)
+    private String ventaAnulacionPinHash;
+
+    @Column(name = "venta_anulacion_pin_intentos_fallidos", nullable = false)
+    private Integer ventaAnulacionPinIntentosFallidos = 0;
+
+    @Column(name = "venta_anulacion_pin_bloqueado_hasta")
+    private LocalDateTime ventaAnulacionPinBloqueadoHasta;
 }

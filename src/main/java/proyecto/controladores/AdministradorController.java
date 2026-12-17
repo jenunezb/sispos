@@ -22,6 +22,7 @@ import proyecto.repositorios.EmpresaRepository;
 import proyecto.repositorios.SedeRepository;
 import proyecto.repositorios.VentaRepository;
 import proyecto.servicios.implementacion.AdministradorAccesoService;
+import proyecto.servicios.implementacion.VentaAnulacionPinService;
 import proyecto.servicios.interfaces.AdministradorServicio;
 import proyecto.servicios.implementacion.ConfiguracionCocinaSedeService;
 import proyecto.servicios.interfaces.InformeInventarioDiaService;
@@ -52,6 +53,7 @@ public class AdministradorController {
     private final EmpresaRepository empresaRepository;
     private final SedeRepository sedeRepository;
     private final VentaRepository ventaRepository;
+    private final VentaAnulacionPinService ventaAnulacionPinService;
 
     @PostMapping("/agregarVendedor")
     public ResponseEntity<MensajeDTO> crearVendedor(
@@ -426,6 +428,17 @@ public class AdministradorController {
                 : "La venta fue marcada como inválida";
 
         return ResponseEntity.ok(new MensajeDTO(false, msg));
+    }
+
+    @PutMapping("/ventas/pin-anulacion")
+    public ResponseEntity<MensajeDTO<String>> configurarPinAnulacionVentas(
+            @RequestHeader("Authorization") String authorization,
+            @Valid @RequestBody ConfigurarVentaAnulacionPinDTO dto
+    ) {
+        Administrador admin = administradorAccesoService.obtenerAdministradorAutenticado(authorization);
+        administradorAccesoService.validarAccesoASede(admin, dto.sedeId());
+        ventaAnulacionPinService.configurarPin(dto.sedeId(), dto.pinNuevo());
+        return ResponseEntity.ok(new MensajeDTO<>(false, "PIN de anulación guardado correctamente"));
     }
 
     @PostMapping("/guardar")
