@@ -30,6 +30,8 @@ class ClienteControllerTest {
     private final ClienteRepository clientes = mock(ClienteRepository.class);
     private final AdministradorRepository administradores = mock(AdministradorRepository.class);
     private final VendedorRepository vendedores = mock(VendedorRepository.class);
+    private final ProductoRepository productos = mock(ProductoRepository.class);
+    private final PrecioClienteProductoRepository preciosClienteProducto = mock(PrecioClienteProductoRepository.class);
     private final JWTUtils jwt = mock(JWTUtils.class);
     private MockMvc mvc;
     private Empresa empresa;
@@ -38,7 +40,7 @@ class ClienteControllerTest {
     void preparar() {
         empresa = new Empresa();
         empresa.setNit(123L);
-        var servicio = new ClienteServicio(clientes, administradores, vendedores, jwt);
+        var servicio = new ClienteServicio(clientes, administradores, vendedores, productos, preciosClienteProducto, jwt);
         mvc = MockMvcBuilders.standaloneSetup(new ClienteController(servicio))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .addFilters(new FiltroToken(jwt, mock(MeseroCuentaService.class))).build();
