@@ -105,6 +105,7 @@ class AutenticacionServicioImplTest {
         verify(jwtUtils).generarToken(eq("vendedor@correo.com"), captor.capture());
         assertEquals("Empresa Uno", captor.getValue().get("nombreEmpresa"));
         assertEquals(900123456L, captor.getValue().get("companyNit"));
+        assertEquals("5", captor.getValue().get("empresaDv"));
         assertEquals(3001234567L, captor.getValue().get("companyPhone"));
     }
 
@@ -295,6 +296,11 @@ class AutenticacionServicioImplTest {
             @Override
             public Long getEmpresaNit() {
                 return empresaNit;
+            }
+
+            @Override
+            public String getEmpresaDv() {
+                return "5";
             }
 
             @Override

@@ -88,6 +88,8 @@ public class AutenticacionServicioImpl implements AutenticacionServicio {
         map.put("nombreEmpresa", cuenta.getNombreEmpresa());
         map.put("empresaNit", cuenta.getEmpresaNit());
         map.put("companyNit", cuenta.getEmpresaNit());
+        map.put("empresaDv", cuenta.getEmpresaDv());
+        map.put("companyDv", cuenta.getEmpresaDv());
         map.put("empresaTelefono", cuenta.getEmpresaTelefono());
         map.put("companyPhone", cuenta.getEmpresaTelefono());
         map.put("esSuperAdmin", Boolean.TRUE.equals(cuenta.getEsSuperAdmin()));

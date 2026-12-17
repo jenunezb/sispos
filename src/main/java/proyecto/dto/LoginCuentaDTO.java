@@ -9,6 +9,7 @@ public interface LoginCuentaDTO {
     Integer getEstado();
     String getNombreEmpresa();
     Long getEmpresaNit();
+    String getEmpresaDv();
     Long getEmpresaTelefono();
     Boolean getEsSuperAdmin();
     Boolean getEsAdministradorEmpresa();

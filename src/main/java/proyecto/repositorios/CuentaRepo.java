@@ -31,6 +31,7 @@ public interface CuentaRepo extends JpaRepository<Cuenta, Integer> {
                    CASE WHEN COALESCE(v.estado, true) THEN 1 ELSE 0 END AS estado,
                    COALESCE(ea.nombre, ev.nombre, evs.nombre) AS nombreEmpresa,
                    COALESCE(a.empresa_nit, v.empresa_id, sv.empresa_id) AS empresaNit,
+                   COALESCE(ea.dv, ev.dv, evs.dv) AS empresaDv,
                    COALESCE(
                        a.celular,
                        (
