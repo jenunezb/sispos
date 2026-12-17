@@ -16,6 +16,7 @@ import java.util.List;
 import proyecto.entidades.Venta;
 import proyecto.excepciones.GlobalExceptionHandler;
 import proyecto.servicios.implementacion.VentaAccesoService;
+import proyecto.servicios.implementacion.VentaAnulacionPinService;
 import proyecto.servicios.implementacion.MeseroCuentaService;
 import proyecto.servicios.interfaces.ComandaCocinaServicio;
 import proyecto.servicios.interfaces.VentaServicio;
@@ -43,7 +44,8 @@ class VentaControllerTest {
         when(token.getBody()).thenReturn(claims);
         when(jwt.parseJwt("token")).thenReturn(token);
         mvc = MockMvcBuilders.standaloneSetup(new VentaController(ventas,
-                        mock(ComandaCocinaServicio.class), acceso, jwt))
+                        mock(ComandaCocinaServicio.class), acceso, jwt,
+                        mock(VentaAnulacionPinService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .addFilters(new FiltroToken(jwt, mock(MeseroCuentaService.class))).build();
     }

@@ -93,7 +93,7 @@ class ProductoCargaPersistenceTest {
         administrador = new Administrador();
         when(acceso.obtenerAdministradorAutenticado(TOKEN)).thenReturn(administrador);
         var controlador = new AdministradorController(
-                null, null, productos, null, null, null, acceso, null, null, null, null);
+                null, null, productos, null, null, null, acceso, null, null, null, null, null);
         mvc = MockMvcBuilders.standaloneSetup(controlador)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
