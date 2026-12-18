@@ -7,4 +7,10 @@ public interface LoginCuentaDTO {
     String getRol();
     String getNombre();
     Integer getEstado();
+    String getNombreEmpresa();
+    Long getEmpresaNit();
+    String getEmpresaDv();
+    Long getEmpresaTelefono();
+    Boolean getEsSuperAdmin();
+    Boolean getEsAdministradorEmpresa();
 }
